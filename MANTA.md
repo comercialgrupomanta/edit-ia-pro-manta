@@ -12,4 +12,5 @@
 - Ludika nunca se mistura com Manta.
 - TEA/neurodivergência: acolhe todos, mas depende da avaliação pedagógica.
 - Postar só depois do ok do Weberson.
-- Estilo do projeto: usar `--estilo` claro/azul no padrão Manta (não o `laranja` padrão do pacote) — ajustar no projeto.json.
+- Estilo do projeto: SEMPRE `--estilo manta` (azul da marca com amarelo; adicionado no modelo-projeto/build.py). Não usar o `laranja` padrão do pacote.
+- Testado no ambiente de nuvem em 26/11/2026: transcrição, corte pela onda, animações, sons, render (≈3 min para 23 s) e portão: PASSOU.

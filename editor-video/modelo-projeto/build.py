@@ -197,6 +197,19 @@ ESTILOS = {
         carimbo_fundo='rgba(255,253,253,.94)', cel_aro='#ffffff', cel_corpo='#1f2a44', item='#ffffff',
         polaroide='#fffdfd', hud_fundo='rgba(11,8,25,.88)', hud_borda='#49445d', hud_n='#c9c0f0', hud_tc='#b9b5c7',
         texto_atras='#ffffff', marca_texto='#ffd84d', cena_no_fundo_do_estilo=False),
+    # Manta: azul da marca com amarelo de destaque (padrão das peças da Manta). Adicionado para o Grupo Manta.
+    'manta': dict(
+        papel='#ffffff', linha='#dfe8f7', base='#FFD809', destaque='#FFD809', tinta='#072F86',
+        verde='#1A72FB', vermelho='#e5484d', contorno_leg='#072F86', texto_fundo='#ffffff', botao='#FFD809',
+        sombra='0 10px 0 -2px #FFD809, 0 20px 40px rgba(2,20,60,.45)',
+        borda='0 0 0 5px #FFD809, 0 0 40px rgba(255,216,9,.35), 0 30px 70px rgba(2,20,60,.55)',
+        fundo='background-color:#0B4FC4;background-image:radial-gradient(rgba(255,255,255,.12) 2px,transparent 2.5px),'
+              'radial-gradient(120% 70% at 50% 25%,#2B83FF 0%,#1A72FB 38%,#0B4FC4 70%,#072F86 100%);'
+              'background-size:48px 48px,100% 100%',
+        sobre_destaque='#072F86', sobre_base='#072F86', sobre_verde='#ffffff', sobre_vermelho='#ffffff',
+        carimbo_fundo='rgba(255,255,255,.95)', cel_aro='#ffffff', cel_corpo='#072F86', item='#ffffff',
+        polaroide='#ffffff', hud_fundo='rgba(7,47,134,.88)', hud_borda='#1A72FB', hud_n='#FFD809', hud_tc='#cfe0ff',
+        texto_atras='#ffffff', marca_texto='#FFD809', cena_no_fundo_do_estilo=True),
     # escuro com laranja, o visual escuro de anúncio: fundo quase preto com grade e brilho laranja suave, cartão escuro
     # com fio laranja, texto claro, laranja de destaque (o texto e o ícone sobre o laranja são escuros)
     'laranja': dict(
