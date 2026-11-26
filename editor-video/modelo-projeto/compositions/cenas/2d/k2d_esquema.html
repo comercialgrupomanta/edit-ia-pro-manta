@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="UTF-8"/><title>k2d · esquema que cresce com a fala</title></head>
+<body>
+<!--
+  Kit 2D (b): um esquema que vai ganhando partes enquanto a pessoa explica. Cada parte entra na palavra dela, já
+  no lugar onde fica com o esquema completo (o espaço de todas é reservado desde o começo: nada se reorganiza), e
+  as anteriores ficam paradas. A cor diz a função da parte e não muda. Seta só na palavra em que a ligação é
+  dita. No exemplo, acende só o trecho por onde o exemplo passa, no próprio esquema, e depois apaga. No fim,
+  o esquema inteiro fica parado, sem nada novo, pelo tempo de "final".
+  Serve para etapas de um processo, categorias de um assunto, causas que levam a um efeito.
+  Guia: references/animacao.md ("Kit 2D"). Para usar: copie para compositions/cenas/<nome>.html, troque
+  "k2d_esquema" (template, raiz e ID) e o prefixo "k2dq-", mude os PARÂMETROS e ligue no projeto.json em
+  "cenas_proprias".
+  Fora do 9:16, a raiz leva o tamanho do vídeo (data-width="1920" data-height="1080" no 16:9); o check
+  acusa se esquecer.
+-->
+<template id="k2d_esquema-template">
+<style>
+@font-face{font-family:Montserrat;src:url("assets/fontes/Montserrat.ttf") format("truetype");font-weight:100 900;font-display:block}
+#root{position:absolute;inset:0;overflow:hidden;font-family:Montserrat}
+#k2dq-fundo{position:absolute;inset:0;opacity:0}
+#k2dq-palco{position:absolute;inset:0;opacity:0}
+#k2dq-setas{position:absolute;left:0;top:0;overflow:visible}
+.k2dq-halo{position:absolute;opacity:0}
+.k2dq-no{position:absolute;box-sizing:border-box;border-style:solid;display:flex;align-items:center;justify-content:center;opacity:0}
+.k2dq-txt{position:relative;display:block;font-weight:800;text-align:center;line-height:1.12;overflow-wrap:break-word}
+.k2dq-num{position:absolute;display:flex;align-items:center;justify-content:center;border-radius:50%;font-weight:900;color:#fff}
+.k2dq-seta{fill:none;stroke-linecap:round;opacity:0}
+.k2dq-ponta{opacity:0}
+#k2dq-titulo{position:absolute;display:flex;align-items:center;justify-content:center;opacity:0}
+#k2dq-titulo-txt{display:block;font-weight:900;text-align:center;line-height:1.1}
+</style>
+<div id="root" data-composition-id="k2d_esquema" data-width="1080" data-height="1920" data-duration="9">
+  <div id="k2dq-fundo"></div>
+  <div id="k2dq-palco">
+    <div id="k2dq-halos"></div>
+    <svg id="k2dq-setas" xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920"></svg>
+    <div id="k2dq-nos"></div>
+    <div id="k2dq-titulo"><span id="k2dq-titulo-txt">O que a IA fez</span></div>
+  </div>
+</div>
+<script>
+(function () {
+  const ID = "k2d_esquema";
+  // ------------------------------------------------------------------ PARÂMETROS (troque aqui)
+  // Tempo: número (segundos da cena), "palavra" ou {palavra, depois, padrao}. UMA palavra, procurada na fala do
+  // trecho sem acento e pelo começo; "depois" pula as repetições anteriores; "padrao" vale quando a palavra não
+  // aparece (cena aberta sozinha no estúdio, transcrição que mudou).
+  const PARAM = {
+    // a estrutura que a própria fala tem (não force três partes):
+    //   "etapas": uma depois da outra; a seta liga a parte anterior a esta
+    //   "grupos": categorias do mesmo nível, sem ordem e sem setas
+    //   "causa":  causas de um lado, o efeito do outro; a seta liga a causa ao efeito
+    forma: "etapas",
+    titulo: { texto: "O que a IA fez", em: { palavra: "primeiro", padrao: 0.2 } },   // null = sem título
+    // as partes, na ordem em que a fala cita. rotulo: 1 a 3 palavras, como foram ditas. funcao: uma chave de
+    // "funcoes". em: quando a parte aparece. seta: quando a ligação desta parte é dita (etapas: com a anterior;
+    // causa: desta causa com o efeito); null = sem seta
+    partes: [
+      { rotulo: "Ouviu tudo", funcao: "faz", em: { palavra: "ouviu", padrao: 0.7 }, seta: null },
+      { rotulo: "Palavra por palavra", funcao: "faz", em: { palavra: "palavra", padrao: 2.1 }, seta: { palavra: "palavra", padrao: 2.1 } },
+      { rotulo: "Achou os erros", funcao: "acha", em: { palavra: "achou", padrao: 3.5 }, seta: { palavra: "achou", padrao: 3.5 } },
+      { rotulo: "Cortou", funcao: "resultado", em: { palavra: "cortou", padrao: 6.7 }, seta: { palavra: "cortou", padrao: 6.7 } },
+    ],
+    efeito: null,                  // forma "causa": o índice da parte que é o efeito (null = a última)
+    // cor com função fixa: nome de cor do estilo (destaque, base, verde, vermelho, tinta) ou "#rrggbb". Mesma
+    // função, mesma cor; nunca troque a cor de uma parte no meio
+    funcoes: { faz: "destaque", acha: "vermelho", resultado: "verde" },
+    numeros: true,                 // etapas: o número da etapa dentro de cada parte
+    // o exemplo: acende o trajeto dele (índices das partes, na ordem) no próprio esquema, sem abrir outro, e apaga
+    // depois. ate: quando apaga (null = "aceso" segundos, e sempre a tempo da ação seguinte). null = sem exemplo
+    exemplo: { em: { palavra: "pausa", padrao: 5.0 }, caminho: [2], ate: null, aceso: 1.4 },
+    corCaminho: "#f2b705",         // cor do caminho aceso (amarelo marca-texto), diferente das cores de função
+    apaga: 0.7,                    // opacidade das partes fora do caminho durante o exemplo (1 = não apagam; abaixo de 0,7 o check reclama do contraste)
+    final: 2.0,                    // segundos no fim com o esquema inteiro parado, sem nada novo (antes da saída)
+    pausa: 0.5,                    // tudo parado pelo menos isso depois de cada ação (parte, seta, exemplo)
+    direcao: "auto",               // etapas: "coluna", "linha" ou "auto" (coluna quando a área não é bem mais larga que alta)
+    legenda: true,                 // tela cheia: deixa livre a faixa da legenda (a cena usa os 70% de cima da zona segura)
+    fundo: "auto",                 // "auto" (papel em tela cheia, transparente na moldura), "papel", "#rrggbb" ou null
+    area: null,                    // [x0, y0, x1, y1] em px; null = área livre da moldura ou a zona segura
+    entrada: 0.2,
+    saida: 0.25,
+  };
+  // ------------------------------------------------------------------ dados do build.py (padrões para abrir sozinha)
+  const C = Object.assign({ palavras: [], duracao: 9, largura: 1080, altura: 1920, seguro: [140, 230, 940, 1530], rosto: null, moldura: null,
+    cores: { papel: "#fffdfd", linha: "#e6ddf8", base: "#c7b7ef", destaque: "#665080", tinta: "#352c40", verde: "#2e9e5b", vermelho: "#e5484d" } },
+    (window.__cenas || {})[ID] || {});
+  const DUR = C.duracao, U = Math.min(C.largura, C.altura) / 1080;
+  // a raiz precisa do tamanho do vídeo: em 16:9 (ou outro formato) troque data-width e data-height da raiz, senão a cena sai cortada
+  const raiz = document.getElementById("k2dq-fundo").parentElement;
+  if (raiz.offsetWidth && (Math.abs(raiz.offsetWidth - C.largura) > 2 || Math.abs(raiz.offsetHeight - C.altura) > 2))
+    console.error(`[${ID}] a raiz da cena tem ${raiz.offsetWidth} x ${raiz.offsetHeight} e o vídeo ${C.largura} x ${C.altura}: troque data-width e data-height da raiz`);
+  // ------------------------------------------------------------------ ajudantes do kit 2D (iguais em todas as cenas do kit; não precisa mexer)
+  const sem = (s) => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const palavra = (txt, depois, padrao) => { const a = sem(txt), p = a && (C.palavras || []).find((w) => w.t >= depois - 1e-3 && sem(w.texto).startsWith(a)); return p ? p.t : padrao; };
+  const momento = (m, padrao) => (typeof m === "number" ? m : typeof m === "string" ? palavra(m, 0, padrao)
+    : m && typeof m === "object" ? palavra(m.palavra || "", m.depois == null ? 0 : momento(m.depois, 0), m.padrao == null ? padrao : m.padrao) : padrao);
+  // fila: uma ação de cada vez; a próxima espera a anterior terminar e ficar parada PARAM.pausa segundos
+  let fimUltima = C.moldura ? Math.max(0, C.moldura.fechada_em || 0) : 0, livre = fimUltima + PARAM.entrada;
+  function agenda(quer, dur, colada) {
+    const t = Math.max(quer, colada ? fimUltima : livre);
+    if (t - quer > 0.4) console.warn(`[${ID}] uma ação entrou ${(t - quer).toFixed(2)} s depois da palavra: afaste as palavras ou diminua "pausa"`);
+    fimUltima = t + dur; livre = fimUltima + PARAM.pausa; return t;
+  }
+  const cor = (n) => C.cores[n] || n;
+  const rgb = (h) => { h = String(h).replace("#", ""); if (h.length === 3) h = h.replace(/./g, "$&$&"); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)); };
+  const mistura = (a, b, k) => "#" + rgb(a).map((v, i) => Math.round(v + (rgb(b)[i] - v) * k).toString(16).padStart(2, "0")).join("");
+  // texto: largura estimada da Montserrat até o peso 900, com folga (a fonte ainda não carregou quando a cena monta), quebra e o maior tamanho que cabe
+  const peso = (ch) => { const b = ch.normalize("NFD")[0]; return b === " " ? 0.28 : "MW".includes(b) ? 1 : "mw".includes(b) ? 0.92 : "iljI.,:;'!|".includes(b) ? 0.32 : /[A-Z]/.test(b) ? 0.76 : /[0-9]/.test(b) ? 0.68 : 0.62; };
+  const larg = (t, px) => [...String(t)].reduce((s, ch) => s + peso(ch), 0) * px * 1.1;
+  const linhas = (t, px, w) => String(t).split(/\s+/).filter(Boolean).reduce((ls, p) => { const u = ls[ls.length - 1]; if (u !== undefined && larg(u + " " + p, px) <= w) ls[ls.length - 1] = u + " " + p; else ls.push(p); return ls; }, []);
+  const cabe = (t, w, h, maior, menor, max) => { for (let px = Math.round(maior); px > menor; px--) { const ls = linhas(t, px, w); if (ls.length <= max && ls.every((l) => larg(l, px) <= w) && ls.length * px * 1.16 <= h) return px; } return Math.round(menor); };
+  // onde a cena fica: PARAM.area, a área livre da moldura ou a zona segura (sem a faixa da legenda, com PARAM.legenda)
+  const A = PARAM.area ? PARAM.area.slice() : C.moldura && C.moldura.area_livre ? C.moldura.area_livre.slice()
+    : [C.seguro[0], C.seguro[1], C.seguro[2], PARAM.legenda ? Math.round(C.seguro[1] + (C.seguro[3] - C.seguro[1]) * 0.7) : C.seguro[3]];
+  const AW = A[2] - A[0], AH = A[3] - A[1];
+  const fundo = PARAM.fundo === "auto" ? (C.moldura ? null : "papel") : PARAM.fundo;
+  function pintaFundo(el) {
+    if (fundo === "papel" && C.fundo_css) el.style.cssText += ";" + C.fundo_css;   // estilo escuro: o fundo do próprio estilo (grade e brilho)
+    else if (fundo === "papel") { const g = Math.round(60 * U); Object.assign(el.style, { backgroundColor: C.cores.papel, backgroundSize: `${g}px ${g}px`, backgroundImage: `linear-gradient(${C.cores.linha} 2px,transparent 2px),linear-gradient(90deg,${C.cores.linha} 2px,transparent 2px)` }); }
+    else if (fundo) el.style.backgroundColor = fundo;
+  }
+  const novo = (tag, id, cls, pai, estilo, texto) => { const e = document.createElement(tag); if (id) e.id = id; if (cls) e.className = cls; if (estilo) Object.assign(e.style, estilo); if (texto != null) e.textContent = texto; pai.appendChild(e); return e; };
+  const px = (v) => `${v}px`;
+  // letra sobre uma cor: branca, como sempre; só num estilo escuro (tinta clara) a cor clara leva letra escura (o papel)
+  const claro = (h) => { const [r, g, b] = rgb(h); return 0.299 * r + 0.587 * g + 0.114 * b > 150; };
+  const sobre = (fundo) => (claro(C.cores.tinta) && claro(fundo) ? C.cores.papel : "#ffffff");
+
+  // ------------------------------------------------------------------ lugar final de cada parte (reservado desde o começo)
+  const N = PARAM.partes.length, emPe = AW < AH * 1.25;
+  const efeito = PARAM.forma === "causa" ? (PARAM.efeito == null ? N - 1 : PARAM.efeito) : -1;
+  const titH = PARAM.titulo ? Math.round(Math.min(120 * U, AH * 0.14)) : 0;
+  const topo = A[1] + (titH ? titH + 24 * U : 0), altura = A[3] - topo;
+  const caixas = new Array(N).fill(null), pares = [];          // pares: setas [de, para, parte que diz a ligação]
+  const grade = (lista, cols, w, h, gap, y0) => lista.forEach((i, k) => {
+    const r = Math.floor(k / cols), naLinha = Math.min(cols, lista.length - r * cols), x0 = A[0] + (AW - (naLinha * w + (naLinha - 1) * gap)) / 2;
+    caixas[i] = { x: x0 + (k - r * cols) * (w + gap), y: y0 + r * (h + gap), w, h };
+  });
+  const todas = PARAM.partes.map((_, i) => i);
+  if (PARAM.forma === "etapas") {
+    // "auto": coluna na área em pé, linha na deitada; quando a linha fica estreita (1:1, 4:5, moldura) ou a
+    // coluna baixa demais, duas colunas (a leitura segue da esquerda para a direita, de cima para baixo)
+    const gapL = Math.min(90 * U, AW * 0.06), wLinha = (AW - (N - 1) * gapL) / N, hColuna = (altura - (N - 1) * 56 * U) / N;
+    let modo = PARAM.direcao === "coluna" || (PARAM.direcao === "auto" && emPe) ? "coluna" : "linha";
+    if (PARAM.direcao === "auto" && N > 2 && ((modo === "linha" && wLinha < 300 * U) || hColuna < 96 * U)) modo = hColuna >= 96 * U ? "coluna" : "grade";
+    if (modo === "grade") {
+      const rows = Math.ceil(N / 2), gap = Math.min(84 * U, AW * 0.08), w = (AW - gap) / 2, h = Math.min(170 * U, (altura - (rows - 1) * gap) / rows);
+      grade(todas, 2, w, h, gap, topo + (altura - (rows * h + (rows - 1) * gap)) / 2);
+    } else if (modo === "coluna") {
+      let gap = 84 * U, h = Math.min(170 * U, (altura - (N - 1) * gap) / N);
+      if (h < 96 * U) { gap = 56 * U; h = (altura - (N - 1) * gap) / N; }
+      grade(todas, 1, Math.min(AW, 680 * U), h, gap, topo + (altura - (N * h + (N - 1) * gap)) / 2);
+    } else {
+      const gap = Math.min(90 * U, AW * 0.06), w = (AW - (N - 1) * gap) / N, h = Math.min(w * 0.7, 240 * U, altura);
+      grade(todas, N, w, h, gap, topo + (altura - h) / 2);
+    }
+    for (let i = 1; i < N; i++) if (PARAM.partes[i].seta) pares.push([i - 1, i, i]);
+  } else if (PARAM.forma === "grupos") {
+    const cols = emPe ? Math.min(N, 2) : Math.min(N, 4), rows = Math.ceil(N / cols), gap = 36 * U;
+    const w = (AW - (cols - 1) * gap) / cols, h = Math.min(200 * U, (altura - (rows - 1) * gap) / rows);
+    grade(todas, cols, w, h, gap, topo + (altura - (rows * h + (rows - 1) * gap)) / 2);
+  } else {
+    const causas = todas.filter((i) => i !== efeito), nc = causas.length, gap = 30 * U;
+    if (emPe) {
+      const cols = nc <= 3 ? nc : 2, rows = Math.ceil(nc / cols), w = (AW - (cols - 1) * gap) / cols, vao = Math.max(110 * U, altura * 0.16);
+      const h = Math.min(170 * U, (altura - vao - (rows - 1) * gap) / (rows + 1.1)), he = h * 1.1, we = Math.min(AW, 600 * U);
+      const bloco = rows * h + (rows - 1) * gap + vao + he, y0 = topo + (altura - bloco) / 2;
+      grade(causas, cols, w, h, gap, y0);
+      caixas[efeito] = { x: A[0] + (AW - we) / 2, y: y0 + bloco - he, w: we, h: he };
+    } else {
+      const wc = AW * 0.4, we = AW * 0.34, h = Math.min(160 * U, (altura - (nc - 1) * gap) / nc), he = Math.min(altura, h * 1.4);
+      const y0 = topo + (altura - (nc * h + (nc - 1) * gap)) / 2;
+      causas.forEach((ic, k) => { caixas[ic] = { x: A[0], y: y0 + k * (h + gap), w: wc, h }; });
+      caixas[efeito] = { x: A[2] - we, y: topo + (altura - he) / 2, w: we, h: he };
+    }
+    causas.forEach((ic) => { if (PARAM.partes[ic].seta) pares.push([ic, efeito, ic]); });
+  }
+
+  // ------------------------------------------------------------------ monta os elementos
+  const fundoEl = document.getElementById("k2dq-fundo");
+  pintaFundo(fundoEl);
+  const svg = document.getElementById("k2dq-setas"), svgNS = "http://www.w3.org/2000/svg";
+  svg.setAttribute("width", C.largura); svg.setAttribute("height", C.altura); svg.setAttribute("viewBox", `0 0 ${C.largura} ${C.altura}`);
+  const raio = 26 * U, borda = Math.max(4, Math.round(6 * U)), comNumero = PARAM.forma === "etapas" && PARAM.numeros;
+  const bola = (r) => Math.min(r.h * 0.46, 64 * U);
+  // um tamanho de letra só para as partes do mesmo nível (o que cabe na mais apertada); o efeito tem o dele, maior
+  const espaco = (r) => r.w - 2 * borda - 52 * U - (comNumero ? bola(r) + 12 * U : 0);
+  const cabeNa = (i, maior) => cabe(PARAM.partes[i].rotulo, espaco(caixas[i]), caixas[i].h - 2 * borda - 16 * U, maior, 26 * U, 2);
+  const letraEfeito = efeito >= 0 ? cabeNa(efeito, 64 * U) : 0;
+  const letra = N > (efeito >= 0 ? 1 : 0) ? Math.min(...PARAM.partes.map((p, i) => (i === efeito ? Infinity : cabeNa(i, 58 * U)))) : letraEfeito;
+  const halos = [], nos = [];
+  PARAM.partes.forEach((p, i) => {
+    const r = caixas[i], c = cor(PARAM.funcoes[p.funcao] || "destaque"), f = 14 * U;
+    halos.push(novo("div", `k2dq-halo-${i}`, "k2dq-halo", document.getElementById("k2dq-halos"),
+      { left: px(r.x - f), top: px(r.y - f), width: px(r.w + 2 * f), height: px(r.h + 2 * f), borderRadius: px(raio + f), background: PARAM.corCaminho }));
+    const no = novo("div", `k2dq-no-${i}`, "k2dq-no", document.getElementById("k2dq-nos"), { left: px(r.x), top: px(r.y), width: px(r.w), height: px(r.h),
+      borderRadius: px(raio), borderWidth: px(borda), borderColor: c, background: mistura(c, C.cores.papel, 0.86), boxShadow: `0 ${Math.round(10 * U)}px 0 -2px ${mistura(c, C.cores.papel, 0.55)}` });
+    const d = bola(r), esq = comNumero ? 22 * U + d + 16 * U : 26 * U;
+    if (comNumero) novo("span", `k2dq-num-${i}`, "k2dq-num", no, { left: px(22 * U), top: px((r.h - 2 * borda - d) / 2), width: px(d), height: px(d), background: mistura(c, C.cores.tinta, 0.22), color: sobre(mistura(c, C.cores.tinta, 0.22)), fontSize: px(Math.round(d * 0.55)) }, String(i + 1));
+    novo("span", `k2dq-txt-${i}`, "k2dq-txt", no, { width: px(espaco(r)), marginLeft: px(esq - 26 * U), fontSize: px(i === efeito ? letraEfeito : letra), color: C.cores.tinta }, p.rotulo);
+    nos.push(no);
+  });
+  if (!PARAM.titulo) document.getElementById("k2dq-titulo").style.display = "none";
+  else {
+    Object.assign(document.getElementById("k2dq-titulo").style, { left: px(A[0]), top: px(A[1]), width: px(AW), height: px(titH) });
+    Object.assign(document.getElementById("k2dq-titulo-txt"), { textContent: PARAM.titulo.texto });
+    Object.assign(document.getElementById("k2dq-titulo-txt").style, { color: C.cores.tinta, fontSize: px(cabe(PARAM.titulo.texto, AW, titH, 68 * U, 30 * U, 2)) });
+  }
+  // seta de uma parte a outra pela linha entre os centros, parando um pouco antes das bordas
+  const naBorda = (r, dx, dy) => { const t = Math.min(dx ? r.w / 2 / Math.abs(dx) : Infinity, dy ? r.h / 2 / Math.abs(dy) : Infinity); return [r.x + r.w / 2 + dx * t, r.y + r.h / 2 + dy * t]; };
+  function novaSeta(a, b, corLinha, grossura, id) {
+    const ra = caixas[a], rb = caixas[b], folga = 8 * U, cab = 30 * U;
+    let dx = rb.x + rb.w / 2 - ra.x - ra.w / 2, dy = rb.y + rb.h / 2 - ra.y - ra.h / 2;
+    const n = Math.hypot(dx, dy) || 1; dx /= n; dy /= n;
+    const p1 = naBorda(ra, dx, dy), p2 = naBorda(rb, -dx, -dy), x1 = p1[0] + dx * folga, y1 = p1[1] + dy * folga, x2 = p2[0] - dx * folga, y2 = p2[1] - dy * folga;
+    const xs = x2 - dx * cab * 0.7, ys = y2 - dy * cab * 0.7, L = Math.hypot(xs - x1, ys - y1), lg = cab * 0.62, f = (v) => v.toFixed(1);
+    const haste = document.createElementNS(svgNS, "path"), ponta = document.createElementNS(svgNS, "path");
+    [["class", "k2dq-seta"], ["id", `${id}-haste`], ["d", `M ${f(x1)} ${f(y1)} L ${f(xs)} ${f(ys)}`], ["stroke", corLinha], ["stroke-width", grossura]].forEach(([k, v]) => haste.setAttribute(k, v));
+    Object.assign(haste.style, { strokeDasharray: f(L), strokeDashoffset: f(L) });
+    const bx = x2 - dx * cab, by = y2 - dy * cab;
+    [["class", "k2dq-ponta"], ["id", `${id}-ponta`], ["fill", corLinha], ["d", `M ${f(x2)} ${f(y2)} L ${f(bx - dy * lg)} ${f(by + dx * lg)} L ${f(bx + dy * lg)} ${f(by - dx * lg)} Z`]].forEach(([k, v]) => ponta.setAttribute(k, v));
+    svg.appendChild(haste); svg.appendChild(ponta);
+    return { haste, ponta, L };
+  }
+  const setas = pares.map(([a, b, dono], k) => ({ a, b, dono, ...novaSeta(a, b, C.cores.tinta, Math.max(5, 8 * U), `k2dq-seta-${k}`) }));
+  const ex = PARAM.exemplo, caminho = ex ? ex.caminho.filter((i) => i >= 0 && i < N) : [];
+  const liga = (a, b) => setas.findIndex((q) => (q.a === a && q.b === b) || (q.a === b && q.b === a));
+  // o caminho aceso: cópias das setas do caminho na cor do caminho, desenhadas por cima
+  const setasCaminho = caminho.slice(1).map((b, k) => ({ k: k + 1, s: liga(caminho[k], b) })).filter((q) => q.s >= 0)
+    .map((q) => ({ k: q.k, ...novaSeta(setas[q.s].a, setas[q.s].b, PARAM.corCaminho, Math.max(8, 13 * U), `k2dq-caminho-${q.k}`) }));
+
+  // ------------------------------------------------------------------ a linha do tempo
+  const tl = gsap.timeline({ paused: true });
+  tl.fromTo(fundoEl, { opacity: 0 }, { opacity: 1, duration: Math.max(0.01, PARAM.entrada), ease: "power1.out" }, 0);
+  tl.fromTo("#k2dq-palco", { opacity: 0 }, { opacity: 1, duration: 0.01 }, 0);
+  // eventos com o que cada um precisa antes (a seta depois das duas partes; o exemplo depois do caminho inteiro)
+  const ev = [];
+  if (PARAM.titulo) ev.push({ tipo: "titulo", quer: momento(PARAM.titulo.em, 0.2) - 0.1, pre: [] });
+  PARAM.partes.forEach((p, i) => ev.push({ tipo: "no", i, quer: momento(p.em, 0.6 + i * 1.4) - 0.1, pre: [] }));
+  setas.forEach((s, k) => ev.push({ tipo: "seta", k, quer: momento(PARAM.partes[s.dono].seta, 0), pre: [s.a, s.b] }));
+  if (caminho.length) ev.push({ tipo: "exemplo", quer: momento(ex.em, DUR * 0.6), pre: caminho.slice() });
+  const noEv = (i) => ev.find((e) => e.tipo === "no" && e.i === i);
+  ev.forEach((e) => { e.ef = Math.max(e.quer, ...e.pre.map((i) => noEv(i).quer + 0.01)); if (e.tipo === "exemplo") setasCaminho.forEach((q) => { e.ef = Math.max(e.ef, momento(PARAM.partes[setas[liga(caminho[q.k - 1], caminho[q.k])].dono].seta, 0) + 0.02); }); });
+  const ordem = { titulo: 0, no: 1, seta: 2, exemplo: 3 };
+  ev.sort((a, b) => a.ef - b.ef || ordem[a.tipo] - ordem[b.tipo]);
+  const pousou = {}, POP = 0.35, RISCA = 0.32;
+  ev.forEach((e, n) => {
+    if (e.tipo === "titulo") {
+      tl.fromTo("#k2dq-titulo", { opacity: 0, y: 24 * U }, { opacity: 1, y: 0, duration: POP, ease: "power2.out" }, agenda(e.quer, POP));
+    } else if (e.tipo === "no") {
+      const t = agenda(e.quer, POP);
+      // sobe um pouco e aparece (nada anima escala no kit: o Chrome guarda o desenho da escala antiga e o render deixa de sair igual)
+      tl.fromTo(nos[e.i], { opacity: 0, y: 28 * U }, { opacity: 1, y: 0, duration: POP, ease: "back.out(1.6)" }, t);
+      pousou[e.i] = t + POP;
+    } else if (e.tipo === "seta") {
+      const s = setas[e.k], pronta = Math.max(pousou[s.a] || 0, pousou[s.b] || 0), quer = Math.max(e.quer, pronta);
+      // a seta dita junto com a parte nova sai colada nela: as duas são uma ação só
+      const t = agenda(quer, RISCA + 0.12, quer <= pronta + 0.15 && pronta >= fimUltima - 1e-3);
+      // a haste só aparece quando começa a se desenhar (antes, a ponta redonda da linha escondida ficava como um pontinho)
+      tl.fromTo(s.haste, { opacity: 0 }, { opacity: 1, duration: 0.01, ease: "none" }, t);
+      tl.fromTo(s.haste, { strokeDashoffset: s.L }, { strokeDashoffset: 0, duration: RISCA, ease: "power2.inOut", immediateRender: false }, t);
+      tl.fromTo(s.ponta, { opacity: 0 }, { opacity: 1, duration: 0.12, ease: "none" }, t + RISCA);
+    } else {
+      // acende as partes do caminho uma depois da outra, com a seta entre elas; as outras que já estão na tela perdem força
+      const passo = 0.28, dur = caminho.length * passo + 0.1, t = agenda(e.quer, dur);
+      const fora = nos.filter((_, i) => !caminho.includes(i) && (pousou[i] || Infinity) <= t);
+      caminho.forEach((i, k) => tl.fromTo(halos[i], { opacity: 0 }, { opacity: 1, duration: 0.2, ease: "power1.out" }, t + k * passo));
+      setasCaminho.forEach((q) => {
+        tl.fromTo(q.haste, { opacity: 0 }, { opacity: 1, duration: 0.01, ease: "none" }, t + (q.k - 1) * passo + 0.1);
+        tl.fromTo(q.haste, { strokeDashoffset: q.L }, { strokeDashoffset: 0, duration: passo * 0.8, ease: "none", immediateRender: false }, t + (q.k - 1) * passo + 0.1);
+        tl.fromTo(q.ponta, { opacity: 0 }, { opacity: 1, duration: 0.08 }, t + q.k * passo);
+      });
+      if (fora.length && PARAM.apaga < 1) tl.fromTo(fora, { opacity: 1 }, { opacity: PARAM.apaga, duration: 0.3, ease: "power1.inOut", immediateRender: false }, t);
+      // apaga (uma ação à parte): o esquema volta ao normal antes da ação seguinte
+      const prox = ev[n + 1];
+      const quer = ex.ate != null ? momento(ex.ate, t + dur + ex.aceso) : Math.min(t + dur + (ex.aceso || 1.4), prox ? prox.ef - 0.3 - PARAM.pausa : Infinity);
+      const tA = agenda(Math.max(quer, t + dur + 0.6), 0.3, true), volta = { opacity: 0, duration: 0.3, ease: "power1.inOut", immediateRender: false };
+      tl.to(caminho.map((i) => halos[i]).concat(...setasCaminho.map((q) => [q.haste, q.ponta])), volta, tA);
+      if (fora.length && PARAM.apaga < 1) tl.to(fora, { ...volta, opacity: 1 }, tA);
+    }
+  });
+  const parado = DUR - PARAM.saida - fimUltima;
+  if (parado < PARAM.final - 0.05) console.warn(`[${ID}] o esquema completo fica parado só ${parado.toFixed(2)} s no fim (pedido: ${PARAM.final} s): estenda o "ate" da cena ou use segura_fim`);
+  if (PARAM.saida > 0) tl.fromTo(["#k2dq-palco", fundoEl], { opacity: 1 }, { opacity: 0, duration: PARAM.saida, ease: "power1.in", immediateRender: false }, Math.max(0, DUR - PARAM.saida));
+  window.__timelines["k2d_esquema"] = tl;
+})();
+</script>
+</template>
+</body></html>

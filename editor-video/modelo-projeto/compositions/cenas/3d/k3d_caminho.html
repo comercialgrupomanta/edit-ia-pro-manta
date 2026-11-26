@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="UTF-8"/><title>k3d · caminho (câmera andando por pontos rotulados)</title></head>
+<body>
+<!--
+  Kit 3D (b): um ambiente simples (chão e blocos) com um caminho que contorna os obstáculos. A câmera abre parada
+  no primeiro ponto, anda junto do caminho, que vai sendo desenhado, chega em cada ponto rotulado na palavra
+  combinada e termina parada numa visão geral. Serve para percurso, circulação, disposição de um lugar, etapas
+  que ficam "em lugares" diferentes. Sem planta ou medida conferida, é esquemático. Guia: references/3d.md.
+  A câmera nunca entra num bloco: a cena confere isso em todos os quadros e acusa erro no check se entrar.
+  Para usar: copie para compositions/cenas/<nome>.html, troque "k3d_caminho" (template, raiz e ID) e o prefixo
+  "k3dc-", mude os PARÂMETROS e ligue no projeto.json em "cenas_proprias".
+-->
+<template id="k3d_caminho-template">
+<style>
+@font-face{font-family:Montserrat;src:url("assets/fontes/Montserrat.ttf") format("truetype");font-weight:100 900;font-display:block}
+#root{position:absolute;inset:0;overflow:hidden;font-family:Montserrat}
+#k3dc-palco{position:absolute;inset:0;opacity:0}
+#k3dc-tela{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
+#k3dc-rotulos{position:absolute;inset:0}
+</style>
+<div id="root" data-composition-id="k3d_caminho" data-width="1080" data-height="1920" data-duration="5">
+  <div id="k3dc-palco"><canvas id="k3dc-tela" width="1080" height="1920"></canvas><div id="k3dc-rotulos"></div></div>
+</div>
+<script>
+(function () {
+  const ID = "k3d_caminho";
+  // ------------------------------------------------------------------ PARÂMETROS (troque aqui)
+  const PARAM = {
+    // o caminho, em ordem, no chão (x para a direita, z para perto da câmera; unidades livres, sem escala real).
+    // Ponto com nome = parada rotulada, que a câmera alcança na palavra de "chega". Ponto sem nome = curva do
+    // caminho (passa por ali sem rótulo). O primeiro e o último precisam de "chega".
+    pontos: [
+      { nome: "Erro", x: -1.6, z: 2.9, chega: { palavra: "erro", padrao: 0.8 } },
+      { x: 1.5, z: 2.9 },
+      { nome: "Pausa", x: 1.6, z: 0.9, chega: { palavra: "pausa", padrao: 1.6 } },
+      { x: -1.5, z: 0.9 },
+      { nome: "Ééé", x: -1.6, z: -0.9, chega: { palavra: "ééé", padrao: 2.5 } },
+      { x: 1.5, z: -0.9 },
+      { nome: "Corte", x: 1.6, z: -2.9, chega: { palavra: "cortou", padrao: 3.4 } },
+    ],
+    // blocos que o caminho contorna: centro (x, z), largura (x), profundidade (z), altura
+    obstaculos: [
+      { x: -0.8, z: 1.9, largura: 3.2, profundidade: 0.45, altura: 0.8 },
+      { x: 0.8, z: 0.0, largura: 3.2, profundidade: 0.45, altura: 0.8 },
+      { x: -0.8, z: -1.9, largura: 3.2, profundidade: 0.45, altura: 0.8 },
+    ],
+    base: true,                    // uma base (maquete) embaixo de tudo: dá chão mesmo sem fundo
+    seguir: { azim: 0, elev: 48, janela: null }, // câmera acompanhando (graus); janela = largura do chão que ela
+                                   // mostra em volta do ponto da vez (null = a largura do caminho todo)
+    acompanha: 0.3,                // quanto a câmera acompanha o caminho para os lados (0 = só avança, 1 = tudo)
+    final: { azim: 12, elev: 60, duracao: 0.5 },  // visão geral onde termina parada (null = fica no último ponto)
+    fundo: "papel",                // "papel", "#rrggbb" ou null (transparente: a pessoa aparece numa moldura por baixo)
+    area: null,                    // [x0, y0, x1, y1] em px onde fica o 3D (com moldura, a área livre acima dela)
+    recorte: true,                 // com area: o 3D só aparece dentro dela (janela de cantos redondos)
+    sombras: true,                 // sombra das luzes (false deixa o render mais leve; a sombra de contato fica)
+    entrada: 0.2,
+    saida: 0.2,
+  };
+  // ------------------------------------------------------------------ dados do build.py (padrões para abrir sozinha)
+  const C = Object.assign({ palavras: [], duracao: 5, largura: 1080, altura: 1920, seguro: [140, 230, 940, 1530], rosto: null,
+    cores: { papel: "#fffdfd", linha: "#e6ddf8", base: "#c7b7ef", destaque: "#665080", tinta: "#352c40", verde: "#2e9e5b", vermelho: "#e5484d" } },
+    (window.__cenas || {})[ID] || {});
+  const DUR = C.duracao;
+
+  // curva monótona (sem voltar) que passa pelos tempos de chegada e começa e termina com velocidade zero
+  function curvaDeTempo(ts, us) {
+    const n = ts.length, m = new Array(n).fill(0), d = [];
+    for (let i = 0; i < n - 1; i++) d.push((us[i + 1] - us[i]) / Math.max(1e-6, ts[i + 1] - ts[i]));
+    for (let i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : (2 * d[i - 1] * d[i]) / (d[i - 1] + d[i]);
+    return (t) => {
+      if (t <= ts[0]) return us[0];
+      if (t >= ts[n - 1]) return us[n - 1];
+      let i = 0;
+      while (i < n - 2 && t > ts[i + 1]) i++;
+      const h = ts[i + 1] - ts[i], s = (t - ts[i]) / h, s2 = s * s, s3 = s2 * s;
+      return (2 * s3 - 3 * s2 + 1) * us[i] + (s3 - 2 * s2 + s) * h * m[i] + (-2 * s3 + 3 * s2) * us[i + 1] + (s3 - s2) * h * m[i + 1];
+    };
+  }
+
+  async function construir(K, P) {
+    const THREE = K.THREE;
+    P.luzes({ chave: [3, 10, 6], alvo: [0, 0, 0], area: 7 });
+    P.chao({ tamanho: 26 });
+    const larguraTudo = Math.max(...PARAM.pontos.map((p) => Math.abs(p.x)), ...PARAM.obstaculos.map((o) => Math.abs(o.x) + o.largura / 2)) * 2 + 0.9;
+    const fundoTudo = Math.max(...PARAM.pontos.map((p) => Math.abs(p.z)), ...PARAM.obstaculos.map((o) => Math.abs(o.z) + o.profundidade / 2)) * 2 + 0.9;
+    if (PARAM.base) {
+      const b = P.placa({ largura: larguraTudo, altura: 0.1, profundidade: fundoTudo, raio: 0.25, chanfro: 0.03, cor: C.cores.papel, lados: C.cores.base });
+      b.position.y = -0.1;
+      P.cena.add(b);
+      P.solido(b, "a base");
+      P.sombraDeContato({ largura: larguraTudo, profundidade: fundoTudo, forca: 0.35, y: -0.1 }).colocar(0, 0, 0);
+    }
+    // blocos
+    PARAM.obstaculos.forEach((o, i) => {
+      const b = P.placa({ largura: o.largura, altura: o.altura, profundidade: o.profundidade, raio: 0.12, chanfro: 0.04,
+        cor: o.cor || C.cores.base, lados: o.lados || "#" + new THREE.Color(o.cor || C.cores.base).multiplyScalar(0.8).getHexString() });
+      b.position.set(o.x, 0, o.z);
+      P.cena.add(b);
+      P.solido(b, o.nome || `bloco ${i + 1}`);
+      P.sombraDeContato({ largura: o.largura, profundidade: o.profundidade, forca: 0.4 }).colocar(o.x, o.z, 0);
+    });
+    // o caminho
+    const pts = PARAM.pontos.map((p) => new THREE.Vector3(p.x, 0.03, p.z));
+    const curva = new THREE.CatmullRomCurve3(pts, false, "centripetal");
+    const N = 400;
+    const comp = curva.getLengths(N), total = comp[N];
+    const uDoPonto = PARAM.pontos.map((_, i) => comp[Math.round((i / (PARAM.pontos.length - 1)) * N)] / total);
+    // o caminho não pode passar por dentro de um bloco
+    for (let k = 0; k <= 300; k++) {
+      const q = curva.getPointAt(k / 300);
+      PARAM.obstaculos.forEach((o, i) => {
+        if (Math.abs(q.x - o.x) < o.largura / 2 + 0.06 && Math.abs(q.z - o.z) < o.profundidade / 2 + 0.06) {
+          console.error(`[cena 3D ${ID}] o caminho passa por dentro do bloco ${i + 1} (perto de x ${q.x.toFixed(2)}, z ${q.z.toFixed(2)}): ponha um ponto de curva antes`);
+          k = 301;
+        }
+      });
+    }
+    // tempos: as paradas nas palavras; as curvas no meio, pela distância andada
+    const marcados = PARAM.pontos.map((p, i) => (p.chega != null ? { i, t: K.momento(C, p.chega, 0) } : null)).filter(Boolean);
+    const tempos = PARAM.pontos.map((p, i) => {
+      const m = marcados.find((x) => x.i === i);
+      if (m) return m.t;
+      const a = [...marcados].reverse().find((x) => x.i < i) || marcados[0], b = marcados.find((x) => x.i > i) || marcados[marcados.length - 1];
+      return a.i === b.i ? a.t : K.mistura(a.t, b.t, (uDoPonto[i] - uDoPonto[a.i]) / Math.max(1e-6, uDoPonto[b.i] - uDoPonto[a.i]));
+    });
+    for (let i = 1; i < tempos.length; i++) tempos[i] = Math.max(tempos[i], tempos[i - 1] + 0.05);
+    const uEm = curvaDeTempo(tempos, uDoPonto);
+    const raioTubo = 0.07, lados = 10;
+    const tubo = new THREE.Mesh(new THREE.TubeGeometry(curva, 600, raioTubo, lados, false),
+      new THREE.MeshStandardMaterial({ color: C.cores.destaque, roughness: 0.4 }));
+    tubo.castShadow = true;
+    P.cena.add(tubo);
+    const porAnel = lados * 6, totalIdx = tubo.geometry.index.count;
+    const cabeca = new THREE.Mesh(new THREE.SphereGeometry(0.16, 32, 16), P.material(C.cores.destaque, { verniz: 0.6 }));
+    cabeca.castShadow = true;
+    P.cena.add(cabeca);
+    // pinos nas paradas
+    const paradas = PARAM.pontos.map((p, i) => ({ p, i })).filter((x) => x.p.nome);
+    const pinos = paradas.map(({ p }) => {
+      const g = new THREE.Group();
+      const haste = P.cilindro({ raio: 0.035, altura: 0.7, cor: C.cores.tinta });
+      const bola = new THREE.Mesh(new THREE.SphereGeometry(0.15, 32, 16), P.material(C.cores.vermelho, { verniz: 0.6 }));
+      bola.position.y = 0.72;
+      bola.castShadow = true;
+      g.add(haste, bola);
+      g.position.set(p.x, 0, p.z);
+      P.cena.add(g);
+      return g;
+    });
+    const rot = P.rotulos(paradas.map(({ p }) => ({ texto: p.nome, lado: "cima" })));
+    // câmera: acompanhando, mostra um pedaço do chão de "janela" de largura em volta do ponto da vez; no fim, tudo
+    const j = PARAM.seguir.janela || larguraTudo;
+    const distSeguir = P.distanciaQueCabe(new THREE.Box3(new THREE.Vector3(-j / 2, 0, -j * 0.35), new THREE.Vector3(j / 2, 1, j * 0.35)),
+      { alvo: [0, 0.2, 0], azim: PARAM.seguir.azim, elev: PARAM.seguir.elev }, 1.0);
+    const caixaTudo = new THREE.Box3(new THREE.Vector3(-larguraTudo / 2, -0.1, -fundoTudo / 2), new THREE.Vector3(larguraTudo / 2, 1.2, fundoTudo / 2));
+    const final = PARAM.final ? { alvo: [0, 0, 0], azim: PARAM.final.azim, elev: PARAM.final.elev } : null;
+    if (final) final.dist = P.distanciaQueCabe(caixaTudo, final, 1.05);
+    const tFim = tempos[tempos.length - 1];
+    const foco = new THREE.Vector3();
+    return (t) => {
+      const u = K.lim(uEm(t));
+      curva.getPointAt(u, foco);
+      tubo.geometry.setDrawRange(0, Math.floor((u * totalIdx) / porAnel) * porAnel);
+      cabeca.position.set(foco.x, 0.16, foco.z);
+      // pinos: sobem quando o caminho chega neles
+      paradas.forEach(({ i }, k) => { const s = Math.max(0.001, K.trecho(t, tempos[i] - 0.18, 0.28, K.freia)); pinos[k].scale.set(s, s, s); });
+      const seguir = { alvo: [foco.x * PARAM.acompanha, 0.2, foco.z], dist: distSeguir, azim: PARAM.seguir.azim, elev: PARAM.seguir.elev };
+      if (final) P.orbita(K.misturaPose(seguir, final, K.trecho(t, tFim, PARAM.final.duracao || 0.6)));
+      else P.orbita(seguir);
+      rot.atualizar(paradas.map(({ i }) => ({ ponto: [PARAM.pontos[i].x, 0.95, PARAM.pontos[i].z], opacidade: K.trecho(t, tempos[i] - 0.05, 0.22) })));
+    };
+  }
+
+  // ------------------------------------------------------------------ ligação com o HyperFrames (não precisa mexer)
+  const palco = document.getElementById("k3dc-palco");
+  const tl = gsap.timeline({ paused: true });
+  const relogio = { t: 0 };
+  let desenhar = null;
+  tl.fromTo(relogio, { t: 0 }, { t: DUR, duration: DUR, ease: "none", onUpdate: () => desenhar && desenhar(relogio.t) }, 0);
+  if (PARAM.entrada > 0) tl.fromTo(palco, { opacity: 0 }, { opacity: 1, duration: PARAM.entrada, ease: "power1.out" }, 0);
+  else tl.set(palco, { opacity: 1 }, 0);
+  if (PARAM.saida > 0) tl.fromTo(palco, { opacity: 1 }, { opacity: 0, duration: PARAM.saida, ease: "power1.in", immediateRender: false }, Math.max(0, DUR - PARAM.saida));
+  window.__timelines["k3d_caminho"] = tl;
+  window.addEventListener("hf-seek", () => { if (desenhar) desenhar(relogio.t); });
+  const src = typeof __hfCompositionSrc === "string" ? __hfCompositionSrc : "";
+  const RAIZ = src.includes("/compositions/") ? src.slice(0, src.lastIndexOf("/compositions/") + 1) : document.baseURI;
+  const fundo = PARAM.fundo === "papel" ? C.cores.papel : PARAM.fundo;
+  (window.__hf = window.__hf || {}).buildReady = window.__hf.buildReady || {};
+  window.__hf.buildReady[ID] = import(new URL("compositions/cenas/3d/motor-three.js", RAIZ).href)
+    .then((K) => K.iniciar({ id: ID, C, raiz: RAIZ, canvas: document.getElementById("k3dc-tela"), camada: document.getElementById("k3dc-rotulos"),
+      fundo, area: PARAM.area, recorte: PARAM.area && PARAM.recorte ? PARAM.area : null, fov: 34, sombras: PARAM.sombras, construir: (P) => construir(K, P) }))
+    .then((d) => { desenhar = d; desenhar(relogio.t); })
+    .catch((e) => console.error(`[cena 3D ${ID}] não carreguei o motor 3D: ${e && e.message ? e.message : e}`));
+})();
+</script>
+</template>
+</body></html>

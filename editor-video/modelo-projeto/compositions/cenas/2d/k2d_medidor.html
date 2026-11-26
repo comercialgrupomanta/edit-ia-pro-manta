@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="UTF-8"/><title>k2d · medidor com agulha (a leitura muda com a fala)</title></head>
+<body>
+<!--
+  Kit 2D (a): um medidor semicircular, como um velocímetro. O cartão aparece parado com o rótulo do topo, o arco
+  dividido em zonas coloridas e a agulha no valor de começo. A cada ação dita, só a agulha e a leitura mudam: a
+  agulha dá um pequeno vai e volta na palavra, gira até o valor novo e a leitura de baixo troca de texto, com a cor
+  da zona onde a agulha parou. Uma ação de cada vez, com tudo parado depois de cada uma. O arco e o cartão nunca
+  mudam de desenho nem de lugar; várias ações em sequência fazem a agulha subir e descer conforme a fala.
+  Serve para "custo mínimo", "risco alto", "nível", "nota": qualquer coisa que a fala põe numa escala. Valor e
+  texto de leitura só os que existem (a fala, o que foi medido): a cena não inventa número nem conta sozinha.
+  Guia: references/animacao.md ("Kit 2D"). Para usar: copie para compositions/cenas/<nome>.html, troque
+  "k2d_medidor" (template, raiz e ID) e o prefixo "k2dg-", mude os PARÂMETROS e ligue no projeto.json em
+  "cenas_proprias".
+  Por cima da pessoa: com area: "acima_do_rosto" (e a pessoa em tela cheia) o medidor vira um cartão pequeno acima da
+  cabeça, sem fundo; em área baixa e larga o desenho deita (arco à esquerda, texto à direita). O cartão nunca cobre o
+  rosto: se não houver espaço, ou se uma "area" escrita à mão tocar o rosto, a cena avisa no console (hf check).
+  Fora do 9:16, a raiz leva o tamanho do vídeo (data-width="1920" data-height="1080" no 16:9); o check
+  acusa se esquecer.
+-->
+<template id="k2d_medidor-template">
+<style>
+@font-face{font-family:Montserrat;src:url("assets/fontes/Montserrat.ttf") format("truetype");font-weight:100 900;font-display:block}
+#root{position:absolute;inset:0;overflow:hidden;font-family:Montserrat}
+#k2dg-fundo{position:absolute;inset:0;opacity:0}
+#k2dg-cartao{position:absolute;box-sizing:border-box;opacity:0}
+#k2dg-rotulo{position:absolute;display:block;font-weight:900;letter-spacing:.08em;text-align:center;white-space:nowrap}
+.k2dg-arco{position:absolute;opacity:0;z-index:1}
+#k2dg-agulha{position:absolute;opacity:0;z-index:2;clip-path:polygon(42% 0,58% 0,100% 100%,0 100%)}
+#k2dg-cubo{position:absolute;opacity:0;z-index:3;border-radius:50%}
+#k2dg-cubo-miolo{position:absolute;border-radius:50%}
+.k2dg-leitura{position:absolute;display:block;font-weight:900;letter-spacing:.02em;text-align:center;white-space:nowrap;opacity:0}
+#k2dg-selo{position:absolute;opacity:0}
+#k2dg-selo-txt{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:900;letter-spacing:.06em;white-space:nowrap}
+</style>
+<div id="root" data-composition-id="k2d_medidor" data-width="1080" data-height="1920" data-duration="7">
+  <div id="k2dg-fundo"></div>
+  <div id="k2dg-cartao">
+    <span id="k2dg-rotulo">CUSTO</span>
+    <div id="k2dg-agulha"></div>
+    <div id="k2dg-cubo"><div id="k2dg-cubo-miolo"></div></div>
+    <div id="k2dg-selo"></div>
+  </div>
+</div>
+<script>
+(function () {
+  const ID = "k2d_medidor";
+  // ------------------------------------------------------------------ PARÂMETROS (troque aqui)
+  // Tempo: número (segundos da cena), "palavra" ou {palavra, depois, padrao}. UMA palavra, procurada na fala do
+  // trecho sem acento e pelo começo; "depois" pula as repetições anteriores; "padrao" vale quando a palavra não
+  // aparece (cena aberta sozinha no estúdio, transcrição que mudou).
+  const PARAM = {
+    rotulo: "CUSTO",                 // o texto do topo
+    // o arco, da esquerda (0) para a direita (1): cada zona vai até "ate"; cor: nome do estilo ou "#rrggbb"
+    zonas: [{ ate: 0.34, cor: "verde" }, { ate: 0.67, cor: "destaque" }, { ate: 1, cor: "vermelho" }],
+    inicio: 0.84,                    // onde a agulha está quando o medidor aparece (0 a 1)
+    leitura: null,                   // texto de leitura já na tela no começo (null: a leitura só aparece na 1ª ação)
+    selo: null,                      // opcional: { texto: "NO AR", cor: "verde", em: {palavra, padrao} }, entra depois da última ação
+    // as ações, uma de cada vez, na ordem da fala. Cada uma gira a agulha até "valor" (0 a 1) e, se tiver "leitura",
+    // troca o texto de baixo (cor: a da zona onde a agulha para; "cor" na ação escolhe outra). A palavra vai em
+    // "em" (ou "palavra"), como nas outras cenas do kit.
+    acoes: [
+      { valor: 0.12, leitura: "MÍNIMO", em: { palavra: "minimo", padrao: 2.2 } },
+    ],
+    entra: 0,                        // quando o medidor aparece (fica parado uns "pausa" segundos antes da 1ª ação)
+    pausa: 0.6,                      // tudo parado pelo menos isso depois de cada ação
+    legenda: true,                   // tela cheia: deixa livre a faixa da legenda (a cena usa os 70% de cima da zona segura)
+                                     // Com false o medidor fica maior: esconda a legenda no trecho ("esconde_legenda": true)
+    fundo: "auto",                   // "auto" (papel em tela cheia, transparente na moldura), "papel", "#rrggbb" ou null
+    area: null,                      // [x0, y0, x1, y1] em px; "acima_do_rosto" = cartão pequeno acima da cabeça, sem fundo (a pessoa em tela cheia);
+                                     // null = área livre da moldura ou a zona segura
+    entrada: 0.2,
+    saida: 0.25,
+  };
+  // ------------------------------------------------------------------ dados do build.py (padrões para abrir sozinha)
+  const C = Object.assign({ palavras: [], duracao: 7, largura: 1080, altura: 1920, seguro: [140, 230, 940, 1530], rosto: null, moldura: null,
+    cores: { papel: "#fffdfd", linha: "#e6ddf8", base: "#c7b7ef", destaque: "#665080", tinta: "#352c40", verde: "#2e9e5b", vermelho: "#e5484d" } },
+    (window.__cenas || {})[ID] || {});
+  const DUR = C.duracao, U = Math.min(C.largura, C.altura) / 1080;
+  // a raiz precisa do tamanho do vídeo: em 16:9 (ou outro formato) troque data-width e data-height da raiz, senão a cena sai cortada
+  const raiz = document.getElementById("k2dg-fundo").parentElement;
+  if (raiz.offsetWidth && (Math.abs(raiz.offsetWidth - C.largura) > 2 || Math.abs(raiz.offsetHeight - C.altura) > 2))
+    console.error(`[${ID}] a raiz da cena tem ${raiz.offsetWidth} x ${raiz.offsetHeight} e o vídeo ${C.largura} x ${C.altura}: troque data-width e data-height da raiz`);
+  // ------------------------------------------------------------------ "acima_do_rosto": o cartão acima da cabeça, sem cobrir o rosto
+  // area: "acima_do_rosto" vira [seguro.x0, seguro.y0 + 20, seguro.x1, rosto.topo + 40] (sem rosto, a faixa de cima da zona segura,
+  // 25% da altura) e o fundo "auto" vira transparente (a pessoa aparece por baixo). O "topo" é uma estimativa com folga (uns 80 a 100 px
+  // acima do cabelo de verdade): 40 px abaixo dele o cartão ainda acaba uns 40 a 60 px acima do cabelo e cresce até esse limite.
+  // Na moldura o lugar já é a área livre acima do quadro.
+  const ZS = C.seguro, ROSTO = C.rosto, ACIMA = PARAM.area === "acima_do_rosto" && !C.moldura;
+  if (PARAM.area === "acima_do_rosto") {
+    if (!ACIMA) PARAM.area = null;
+    else {
+      const ya = ZS[1] + 20, yb = ROSTO ? ROSTO.topo + 40 : Math.round(ZS[1] + (ZS[3] - ZS[1]) * 0.25);
+      if (yb - ya < 200) console.warn(`[${ID}] não há espaço acima do rosto (só ${Math.max(0, Math.round(yb - ya))} px livres, o cartão pede uns 200): é melhor tela cheia com fundo ou moldura neste trecho. Desenhei o cartão com o que sobra (no mínimo 160 px) na zona segura de cima, o melhor que coube`);
+      PARAM.area = [ZS[0], ya, ZS[2], Math.max(yb, ya + 160)];
+      if (PARAM.fundo === "auto") PARAM.fundo = null;
+    }
+  }
+  // o retângulo do cartão (x0, y0, x1, y1) encosta no rosto, do topo da cabeça ao queixo, com 20 px de folga? Só vale com o fundo transparente
+  // (a pessoa aparece por baixo) e quando a área não é a "acima_do_rosto", que já fica acima da cabeça
+  const avisaRosto = (x0, y0, x1, y1) => { if (!fundo && !ACIMA && ROSTO && x0 < ROSTO.x1 + 20 && x1 > ROSTO.x0 - 20 && y0 < ROSTO.y1 + 20 && y1 > Math.min(ROSTO.y0, ROSTO.topo ?? ROSTO.y0) - 20)
+    console.warn(`[${ID}] o cartão cobre o rosto: use area: "acima_do_rosto" ou desça/suba a area`); };
+  // ------------------------------------------------------------------ ajudantes do kit 2D (iguais em todas as cenas do kit; não precisa mexer)
+  const sem = (s) => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const palavra = (txt, depois, padrao) => { const a = sem(txt), p = a && (C.palavras || []).find((w) => w.t >= depois - 1e-3 && sem(w.texto).startsWith(a)); return p ? p.t : padrao; };
+  const momento = (m, padrao) => (typeof m === "number" ? m : typeof m === "string" ? palavra(m, 0, padrao)
+    : m && typeof m === "object" ? palavra(m.palavra || "", m.depois == null ? 0 : momento(m.depois, 0), m.padrao == null ? padrao : m.padrao) : padrao);
+  // fila: uma ação de cada vez; a próxima espera a anterior terminar e ficar parada PARAM.pausa segundos
+  let fimUltima = C.moldura ? Math.max(0, C.moldura.fechada_em || 0) : 0, livre = fimUltima + PARAM.entrada;
+  function agenda(quer, dur, colada) {
+    const t = Math.max(quer, colada ? fimUltima : livre);
+    if (t - quer > 0.4) console.warn(`[${ID}] uma ação entrou ${(t - quer).toFixed(2)} s depois da palavra: afaste as palavras ou diminua "pausa"`);
+    fimUltima = t + dur; livre = fimUltima + PARAM.pausa; return t;
+  }
+  const cor = (n) => C.cores[n] || n;
+  const rgb = (h) => { h = String(h).replace("#", ""); if (h.length === 3) h = h.replace(/./g, "$&$&"); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)); };
+  const mistura = (a, b, k) => "#" + rgb(a).map((v, i) => Math.round(v + (rgb(b)[i] - v) * k).toString(16).padStart(2, "0")).join("");
+  // texto: largura estimada da Montserrat até o peso 900, com folga (a fonte ainda não carregou quando a cena monta), quebra e o maior tamanho que cabe
+  const peso = (ch) => { const b = ch.normalize("NFD")[0]; return b === " " ? 0.28 : "MW".includes(b) ? 1 : "mw".includes(b) ? 0.92 : "iljI.,:;'!|".includes(b) ? 0.32 : /[A-Z]/.test(b) ? 0.76 : /[0-9]/.test(b) ? 0.68 : 0.62; };
+  const larg = (t, px) => [...String(t)].reduce((s, ch) => s + peso(ch), 0) * px * 1.1;
+  const linhas = (t, px, w) => String(t).split(/\s+/).filter(Boolean).reduce((ls, p) => { const u = ls[ls.length - 1]; if (u !== undefined && larg(u + " " + p, px) <= w) ls[ls.length - 1] = u + " " + p; else ls.push(p); return ls; }, []);
+  const cabe = (t, w, h, maior, menor, max) => { for (let px = Math.round(maior); px > menor; px--) { const ls = linhas(t, px, w); if (ls.length <= max && ls.every((l) => larg(l, px) <= w) && ls.length * px * 1.16 <= h) return px; } return Math.round(menor); };
+  // onde a cena fica: PARAM.area, a área livre da moldura ou a zona segura (sem a faixa da legenda, com PARAM.legenda)
+  const A = PARAM.area ? PARAM.area.slice() : C.moldura && C.moldura.area_livre ? C.moldura.area_livre.slice()
+    : [C.seguro[0], C.seguro[1], C.seguro[2], PARAM.legenda ? Math.round(C.seguro[1] + (C.seguro[3] - C.seguro[1]) * 0.7) : C.seguro[3]];
+  const AW = A[2] - A[0], AH = A[3] - A[1];
+  const fundo = PARAM.fundo === "auto" ? (C.moldura ? null : "papel") : PARAM.fundo;
+  function pintaFundo(el) {
+    if (fundo === "papel" && C.fundo_css) el.style.cssText += ";" + C.fundo_css;   // estilo escuro: o fundo do próprio estilo (grade e brilho)
+    else if (fundo === "papel") { const g = Math.round(60 * U); Object.assign(el.style, { backgroundColor: C.cores.papel, backgroundSize: `${g}px ${g}px`, backgroundImage: `linear-gradient(${C.cores.linha} 2px,transparent 2px),linear-gradient(90deg,${C.cores.linha} 2px,transparent 2px)` }); }
+    else if (fundo) el.style.backgroundColor = fundo;
+  }
+  const novo = (tag, id, cls, pai, estilo, texto) => { const e = document.createElement(tag); if (id) e.id = id; if (cls) e.className = cls; if (estilo) Object.assign(e.style, estilo); if (texto != null) e.textContent = texto; pai.appendChild(e); return e; };
+  const px = (v) => `${v}px`;
+  const claro = (h) => { const [r, g, b] = rgb(h); return 0.299 * r + 0.587 * g + 0.114 * b > 150; };   // letra escura em fundo claro
+  // letra sobre uma cor: escura em fundo claro, branca em fundo escuro. "escuro" é a tinta do estilo (a letra escura de
+  // papelaria e noite) ou, num estilo escuro (tinta clara), o papel
+  const escuro = claro(C.cores.tinta) ? C.cores.papel : C.cores.tinta;
+  const sobre = (fundo) => (claro(fundo) ? escuro : "#ffffff");
+
+  // ------------------------------------------------------------------ o medidor: medidas (u cresce ou encolhe tudo junto, pela área)
+  const $ = (id) => document.getElementById(id);
+  pintaFundo($("k2dg-fundo"));
+  const S = PARAM.selo, NZ = PARAM.zonas.length, f = (v) => v.toFixed(1), clamp = (v) => Math.min(1, Math.max(0, Number(v) || 0));
+  const P0 = 44, HL = 72, VAO = 18, W0 = 58, HUB0 = 32, GAP = 26, HR = 112, HS = 64, SOBE = 22, CS = S ? SOBE + HS : 0;
+  // dois desenhos: em pé (rótulo em cima, arco, leitura embaixo) e deitado (arco à esquerda; rótulo, leitura e selo numa coluna à
+  // direita), que a área baixa e larga (o cartão acima da cabeça) pede. Vale o que deixa o desenho bem maior que o outro
+  const EP = { R0: 300, P0, larg0: 600 + 2 * P0, alt0: P0 + HL + VAO + 300 + HUB0 + 6 + GAP + HR + CS + P0 };
+  const ED = { R0: 210, P0: 36, larg0: 72 + 420 + 44 + 440, alt0: 72 + Math.max(210 + HUB0 + 6, HL + 12 + HR + CS) };
+  const esc = (m) => Math.min(1.12, AW / ((m.larg0 + 8) * U), AH / ((m.alt0 + 22) * U));   // + a borda e a sombra dura, que passam do cartão
+  const deitado = esc(ED) > 1.3 * esc(EP), M = deitado ? ED : EP;
+  const u = U * esc(M);
+  const bd = Math.max(3, 4 * u), P = M.P0 * u, R = M.R0 * u, w = W0 * u, hub = HUB0 * u, r = R - w / 2;
+  const W = M.larg0 * u + 2 * bd, H = M.alt0 * u + 2 * bd, iw = W - 2 * bd, X = A[0] + (AW - W) / 2, Y = A[1] + (AH - H) / 2;
+  // o centro do arco e a coluna de texto (rótulo, leitura, selo), em coordenadas do cartão
+  const colH = (HL + 12 + HR + CS) * u, cx0 = deitado ? P + 2 * R + 44 * u : 0, cw = deitado ? 440 * u : iw, folga = deitado ? 24 * u : 2 * P;
+  const cy0 = deitado ? (M.alt0 * u - colH) / 2 : P;
+  const gx = deitado ? P + R : iw / 2, gy = deitado ? (M.alt0 * u - (M.R0 + HUB0 + 6) * u) / 2 + R : P + (HL + VAO) * u + R;
+  const ry = deitado ? cy0 + (HL + 12) * u : gy + (HUB0 + 6 + GAP) * u;
+  avisaRosto(X, Y, X + W, Y + H);
+  const cartao = $("k2dg-cartao");
+  Object.assign(cartao.style, { left: px(X), top: px(Y), width: px(W), height: px(H), borderRadius: px(34 * u), background: C.cores.papel,
+    border: `${bd}px solid ${C.cores.base}`, boxShadow: `0 ${14 * u}px 0 -2px ${C.cores.base}` });   // sombra dura (a desfocada varia de um render para outro)
+  $("k2dg-rotulo").textContent = PARAM.rotulo;
+  Object.assign($("k2dg-rotulo").style, { left: px(cx0), top: px(cy0), width: px(cw), height: px(HL * u), lineHeight: px(HL * u), color: C.cores.tinta,
+    fontSize: px(cabe(PARAM.rotulo, cw - folga, HL * u, 58 * u, 26 * u, 1)) });
+  // o arco: uma peça por zona, com pontas redondas e um vão entre as zonas. Cada peça nasce invisível e entra da esquerda para a direita
+  // (um clip-path que abre; escala deixaria dois renders diferentes). Ângulo em graus: 0 = para cima, -90 = esquerda, 90 = direita
+  const rad = Math.PI / 180, ponta = (w / 2 / r) / rad, vao = 1.6, pad = 6 * u, bw = 2 * R + 2 * pad, bh = R + w / 2 + 2 * pad;
+  const ponto = (g, rr) => [pad + R + rr * Math.sin(g * rad), pad + R - rr * Math.cos(g * rad)];
+  const caixa = (el) => Object.assign(el.style, { left: px(gx - R - pad), top: px(gy - R - pad), width: px(bw), height: px(bh) });
+  const arcos = PARAM.zonas.map((z, k) => {
+    const de = k ? PARAM.zonas[k - 1].ate : 0, g0 = -90 + 180 * de + (k ? vao : 0) + ponta;
+    const g1 = Math.max(g0 + 0.2, -90 + 180 * z.ate - (k < NZ - 1 ? vao : 0) - ponta), p0 = ponto(g0, r), p1 = ponto(g1, r);
+    const el = novo("div", `k2dg-arco-${k}`, "k2dg-arco", cartao);
+    caixa(el);
+    el.innerHTML = `<svg width="${f(bw)}" height="${f(bh)}" fill="none"><path d="M ${f(p0[0])} ${f(p0[1])} A ${f(r)} ${f(r)} 0 0 1 ${f(p1[0])} ${f(p1[1])}" stroke="${cor(z.cor)}" stroke-width="${f(w)}" stroke-linecap="round"/></svg>`;
+    // onde a peça começa, em % da largura: o clip-path abre a partir dali
+    const x0 = Math.max(0, Math.min(...[r - w / 2, r + w / 2].map((rr) => ponto(g0 - ponta, rr)[0]))) / bw;
+    return { el, ini: `inset(0% ${f(100 - 100 * x0)}% 0% 0%)` };
+  });
+  // a régua: marcas pequenas por dentro do arco, sem número (a escala é só um desenho)
+  const regua = novo("div", "k2dg-arco-regua", "k2dg-arco", cartao);
+  caixa(regua);
+  let marcas = "";
+  for (let g = -90; g <= 90.01; g += 18) {
+    const a = ponto(g, r - w / 2 - 14 * u), b = ponto(g, r - w / 2 - 30 * u);
+    marcas += `<line x1="${f(a[0])}" y1="${f(a[1])}" x2="${f(b[0])}" y2="${f(b[1])}"/>`;
+  }
+  regua.innerHTML = `<svg width="${f(bw)}" height="${f(bh)}" fill="none" stroke="${mistura(C.cores.tinta, C.cores.papel, 0.6)}" stroke-width="${f(Math.max(3, 4 * u))}" stroke-linecap="round">${marcas}</svg>`;
+  arcos.push({ el: regua, ini: "inset(0% 100% 0% 0%)" });
+  // a agulha: a ponta encosta na borda de dentro do arco; gira em torno do cubo (transformOrigin é posto pelo GSAP)
+  const nw = 30 * u, ln = R - w + 10 * u;
+  Object.assign($("k2dg-agulha").style, { left: px(gx - nw / 2), top: px(gy - ln), width: px(nw), height: px(ln), background: C.cores.tinta });
+  Object.assign($("k2dg-cubo").style, { left: px(gx - hub), top: px(gy - hub), width: px(2 * hub), height: px(2 * hub), background: C.cores.tinta });
+  Object.assign($("k2dg-cubo-miolo").style, { left: px(hub * 0.62), top: px(hub * 0.62), width: px(hub * 0.76), height: px(hub * 0.76), background: C.cores.papel });
+  // as leituras: todas no mesmo lugar, a da vez por cima; a cor é a da zona onde a agulha para
+  const zonaDe = (v) => PARAM.zonas.find((z) => v <= z.ate + 1e-6) || PARAM.zonas[NZ - 1];
+  const todas = (PARAM.leitura ? [{ texto: PARAM.leitura, valor: clamp(PARAM.inicio) }] : [])
+    .concat(PARAM.acoes.filter((a) => a.leitura).map((a) => ({ texto: a.leitura, valor: clamp(a.valor), cor: a.cor })));
+  const fsL = todas.length ? Math.min(...todas.map((l) => cabe(l.texto, cw - folga, HR * u, 96 * u, 34 * u, 1))) : 0;
+  const leituras = todas.map((l, k) => novo("span", `k2dg-leitura-${k}`, "k2dg-leitura", cartao, { left: px(cx0), top: px(ry), width: px(cw), height: px(HR * u),
+    lineHeight: px(HR * u), fontSize: px(fsL), color: cor(l.cor || zonaDe(l.valor).cor) }, l.texto));
+  const $selo = $("k2dg-selo");
+  if (!S) $selo.style.display = "none";
+  else {
+    const fs = 34 * u, ws = Math.min(larg(S.texto, fs) + 64 * u, cw), c = mistura(cor(S.cor || "verde"), C.cores.tinta, 0.18);
+    Object.assign($selo.style, { left: px(cx0 + (cw - ws) / 2), top: px(ry + (HR + SOBE) * u), width: px(ws), height: px(HS * u), borderRadius: px(HS * u / 2), background: c });
+    novo("span", "k2dg-selo-txt", null, $selo, { fontSize: px(fs), color: sobre(c) }, S.texto);
+  }
+
+  // ------------------------------------------------------------------ a linha do tempo
+  const tl = gsap.timeline({ paused: true });
+  const rot = (v) => -90 + 180 * clamp(v);
+  let ang = rot(PARAM.inicio);
+  tl.fromTo("#k2dg-fundo", { opacity: 0 }, { opacity: 1, duration: Math.max(0.01, PARAM.entrada), ease: "power1.out" }, 0);
+  tl.set("#k2dg-agulha", { transformOrigin: "50% 100%", rotation: ang }, 0);
+  const tE = agenda(momento(PARAM.entra, 0), 0.9);
+  // nada anima escala no kit: o Chrome guarda o desenho da escala antiga por um tempo e o render deixa de sair igual
+  tl.fromTo(cartao, { opacity: 0, y: 60 * u }, { opacity: 1, y: 0, duration: 0.45, ease: "back.out(1.5)" }, tE);
+  arcos.forEach((a, k) => tl.fromTo(a.el, { opacity: 1, clipPath: a.ini }, { clipPath: "inset(0% 0% 0% 0%)", duration: 0.28, ease: "power1.out" }, tE + 0.22 + 0.11 * k));
+  tl.fromTo("#k2dg-cubo", { opacity: 0 }, { opacity: 1, duration: 0.2, ease: "power1.out" }, tE + 0.45);
+  tl.fromTo("#k2dg-agulha", { opacity: 0, rotation: ang - 30 }, { opacity: 1, rotation: ang, duration: 0.4, ease: "power2.out", immediateRender: false }, tE + 0.5);
+  let nLeit = 0;
+  if (PARAM.leitura) tl.fromTo(leituras[nLeit++], { opacity: 0, y: 16 * u }, { opacity: 1, y: 0, duration: 0.3, ease: "power2.out" }, tE + 0.6);
+  PARAM.acoes.forEach((a, n) => {
+    const quer = momento(a.em != null ? a.em : a.palavra, 1 + n * 1.5) - 0.3, alvo = rot(a.valor), dir = alvo >= ang ? 1 : -1;
+    const t = agenda(quer, 0.95), recua = ang - dir * 6;
+    if (Math.abs(alvo - ang) >= 1) {
+      // o vai e volta: recua um pouco contra o sentido e gira até o valor, passando um pouco e voltando (mola)
+      tl.fromTo("#k2dg-agulha", { rotation: ang }, { rotation: recua, duration: 0.14, ease: "power2.out", immediateRender: false }, t);
+      tl.fromTo("#k2dg-agulha", { rotation: recua }, { rotation: alvo, duration: 0.75, ease: "elastic.out(1, 0.55)", immediateRender: false }, t + 0.16);
+      ang = alvo;
+    }
+    if (a.leitura) {
+      const k = nLeit++;
+      // a leitura velha sai antes da nova entrar (os dois textos nunca ficam juntos no mesmo lugar)
+      if (k > 0) tl.to(leituras[k - 1], { opacity: 0, y: -12 * u, duration: 0.14, ease: "power1.in", immediateRender: false }, t + 0.36);
+      tl.fromTo(leituras[k], { opacity: 0, y: 18 * u }, { opacity: 1, y: 0, duration: 0.32, ease: "back.out(1.7)" }, t + 0.54);
+    }
+  });
+  if (S) tl.fromTo($selo, { opacity: 0, y: 16 * u }, { opacity: 1, y: 0, duration: 0.35, ease: "back.out(1.7)" }, agenda(momento(S.em, DUR - 1.6) - 0.1, 0.5, true));
+  if (DUR - PARAM.saida - fimUltima < 0.6) console.warn(`[${ID}] a última ação termina a ${(DUR - PARAM.saida - fimUltima).toFixed(2)} s do fim da cena: deixe o resultado parado pelo menos 0,6 s (estenda o "ate" da cena)`);
+  if (PARAM.saida > 0) tl.fromTo(["#k2dg-fundo", cartao], { opacity: 1 }, { opacity: 0, duration: PARAM.saida, ease: "power1.in", immediateRender: false }, Math.max(0, DUR - PARAM.saida));
+  window.__timelines["k2d_medidor"] = tl;
+})();
+</script>
+</template>
+</body></html>

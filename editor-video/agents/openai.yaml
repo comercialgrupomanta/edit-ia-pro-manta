@@ -1,0 +1,4 @@
+interface:
+  display_name: "Editor de Vídeo"
+  short_description: "Corta, legenda e finaliza vídeos falados para anúncio"
+  default_prompt: "Use $editor-video para editar os vídeos desta pasta: escolha as melhores tomadas, tire pausas e erros e, depois que eu aprovar o corte, deixe pronto para anúncio com legenda, gancho e chamada."

@@ -1,0 +1,11 @@
+{
+  "name": "editor-video-projeto",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "npx --yes hyperframes@0.8.231 preview",
+    "lint": "npx --yes hyperframes@0.8.231 lint",
+    "check": "npx --yes hyperframes@0.8.231 check",
+    "render": "npx --yes hyperframes@0.8.231 render"
+  }
+}

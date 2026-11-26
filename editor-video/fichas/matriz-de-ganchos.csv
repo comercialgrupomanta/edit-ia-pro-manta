@@ -1,0 +1,3 @@
+versao,base,arquivo_do_gancho,gancho_falado,gancho_na_tela,corpo,corpo_conferido,cta,hipotese,o_que_muda,arquivo_final,situacao,origem_da_aprovacao
+G01,corpo aprovado,ganchos/G01.mov,"[fala do gancho, como a gravação diz (não o índice)]","[texto na tela, o mesmo que ele fala]",corpo_aprovado.mp4,"[comparar_corpo.py: fala igual, mesma duração]","[chamada]","[por que este começo pode prender mais]",só o gancho,[PRODUTO]_G01_[resumo].mp4,pode montar,
+G02,corpo aprovado,ganchos/G02.mov,,,corpo_aprovado.mp4,,,,só o gancho,[PRODUTO]_G02_[resumo].mp4,pode montar,

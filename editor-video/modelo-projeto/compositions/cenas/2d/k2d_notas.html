@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="UTF-8"/><title>k2d · bloco de notas com a lista que se conclui</title></head>
+<body>
+<!--
+  Kit 2D (a): um bloco de notas, como o app de notas do celular. O cartão aparece parado, com o título e as linhas
+  pautadas. Cada item da lista é escrito na palavra dita, da esquerda para a direita (um recorte que abre, nunca a
+  letra mudando de tamanho), com uma bolinha vazia ao lado. Quando a pessoa conclui o item, na palavra do check, a
+  bolinha vira um check verde e o texto escurece um pouco. Um item (em geral o último) pode ficar em destaque, com a
+  linha pintada na cor de destaque do estilo. O texto longo quebra em mais linhas e a linha cresce, sem estourar o
+  cartão: o lugar de cada linha é calculado antes da primeira ação, e o cartão inteiro cabe na área.
+  Serve para "primeiro isso, depois aquilo", "o que eu já fiz", lista de pontos que vão sendo concluídos. Só os
+  itens que a pessoa de fato diz; a cena não inventa item nem marca como feito o que a fala não diz que foi feito.
+  Guia: references/animacao.md ("Kit 2D"). Para usar: copie para compositions/cenas/<nome>.html, troque "k2d_notas"
+  (template, raiz e ID) e o prefixo "k2dn-", mude os PARÂMETROS e ligue no projeto.json em "cenas_proprias".
+  Por cima da pessoa: com area: "acima_do_rosto" (e a pessoa em tela cheia) o bloco vira um cartão pequeno acima da
+  cabeça, sem fundo, e se ajusta à altura que sobra (com poucos itens e sem título cabe maior). O cartão nunca cobre o
+  rosto: se não houver espaço, ou se uma "area" escrita à mão tocar o rosto, a cena avisa no console (hf check).
+  Fora do 9:16, a raiz leva o tamanho do vídeo (data-width="1920" data-height="1080" no 16:9); o check
+  acusa se esquecer.
+-->
+<template id="k2d_notas-template">
+<style>
+@font-face{font-family:Montserrat;src:url("assets/fontes/Montserrat.ttf") format("truetype");font-weight:100 900;font-display:block}
+#root{position:absolute;inset:0;overflow:hidden;font-family:Montserrat}
+#k2dn-fundo{position:absolute;inset:0;opacity:0}
+#k2dn-cartao{position:absolute;opacity:0}
+#k2dn-borda,#k2dn-corpo,#k2dn-conteudo{position:absolute}
+#k2dn-titulo{position:absolute;display:block;white-space:nowrap;font-weight:900}
+#k2dn-divisor{position:absolute}
+.k2dn-regua{position:absolute}
+.k2dn-item{position:absolute;opacity:0}
+.k2dn-faixa{position:absolute;opacity:0}
+.k2dn-bola{position:absolute;box-sizing:border-box;border-radius:50%}
+.k2dn-ok{position:absolute;border-radius:50%;opacity:0}
+.k2dn-ok svg{position:absolute;left:20%;top:20%;width:60%;height:60%;fill:none;stroke:currentColor;stroke-width:6;stroke-linecap:round;stroke-linejoin:round}
+.k2dn-texto{position:absolute;display:block;font-weight:800;overflow-wrap:anywhere;opacity:0}
+</style>
+<div id="root" data-composition-id="k2d_notas" data-width="1080" data-height="1920" data-duration="7">
+  <div id="k2dn-fundo"></div>
+  <div id="k2dn-cartao">
+    <div id="k2dn-borda"></div>
+    <div id="k2dn-corpo"></div>
+    <div id="k2dn-conteudo"><span id="k2dn-titulo">Hoje</span><div id="k2dn-divisor"></div></div>
+  </div>
+</div>
+<script>
+(function () {
+  const ID = "k2d_notas";
+  // ------------------------------------------------------------------ PARÂMETROS (troque aqui)
+  // Tempo: número (segundos da cena), "palavra" ou {palavra, depois, padrao}. UMA palavra, procurada na fala do
+  // trecho sem acento e pelo começo; "depois" pula as repetições anteriores; "padrao" vale quando a palavra não
+  // aparece (cena aberta sozinha no estúdio, transcrição que mudou).
+  const PARAM = {
+    titulo: "Hoje",                                    // o título do bloco; null = sem título (o cartão fica menor e a letra maior)
+    // os itens, um por linha, na ordem da fala. texto: o que é escrito (quebra em mais linhas se for longo); palavra: a palavra falada em que
+    // ele é escrito; check: { palavra, padrao } = a palavra em que a bolinha vira check (sem "check" a bolinha fica aberta; true = logo depois de
+    // escrito); destaque: true pinta a linha na cor de destaque do estilo (em geral só o último item)
+    itens: [
+      { texto: "revisar o texto", palavra: { palavra: "revisar", padrao: 1.2 }, check: { palavra: "pronto", padrao: 2.6 } },
+      { texto: "ajustar as cores", palavra: { palavra: "ajustar", padrao: 3.4 }, check: { palavra: "feito", padrao: 4.6 } },
+      { texto: "publicar o vídeo", palavra: { palavra: "publicar", padrao: 5.2 }, destaque: true },
+    ],
+    entra: 0,                                          // quando o cartão aparece (fica parado uns "pausa" segundos antes do 1º item)
+    pausa: 0.4,                                        // tudo parado pelo menos isso depois de cada ação (um item leva 0,5 s para ser escrito)
+    legenda: true,                                     // tela cheia: deixa livre a faixa da legenda (a cena usa os 70% de cima da zona segura)
+                                                       // Com false a cena usa a zona segura inteira: esconda a legenda no trecho ("esconde_legenda": true)
+    fundo: "auto",                                     // "auto" (papel em tela cheia, transparente na moldura), "papel", "#rrggbb" ou null
+    area: null,                                        // [x0, y0, x1, y1] em px; "acima_do_rosto" = cartão pequeno acima da cabeça, sem fundo (a pessoa em tela cheia);
+                                                       // null = área livre da moldura ou a zona segura
+    entrada: 0.2,
+    saida: 0.25,
+  };
+  // ------------------------------------------------------------------ dados do build.py (padrões para abrir sozinha)
+  const C = Object.assign({ palavras: [], duracao: 7, largura: 1080, altura: 1920, seguro: [140, 230, 940, 1530], rosto: null, moldura: null,
+    cores: { papel: "#fffdfd", linha: "#e6ddf8", base: "#c7b7ef", destaque: "#665080", tinta: "#352c40", verde: "#2e9e5b", vermelho: "#e5484d" } },
+    (window.__cenas || {})[ID] || {});
+  const DUR = C.duracao, U = Math.min(C.largura, C.altura) / 1080;
+  // a raiz precisa do tamanho do vídeo: em 16:9 (ou outro formato) troque data-width e data-height da raiz, senão a cena sai cortada
+  const raiz = document.getElementById("k2dn-fundo").parentElement;
+  if (raiz.offsetWidth && (Math.abs(raiz.offsetWidth - C.largura) > 2 || Math.abs(raiz.offsetHeight - C.altura) > 2))
+    console.error(`[${ID}] a raiz da cena tem ${raiz.offsetWidth} x ${raiz.offsetHeight} e o vídeo ${C.largura} x ${C.altura}: troque data-width e data-height da raiz`);
+  // ------------------------------------------------------------------ "acima_do_rosto": o cartão acima da cabeça, sem cobrir o rosto
+  // area: "acima_do_rosto" vira [seguro.x0, seguro.y0 + 20, seguro.x1, rosto.topo + 40] (sem rosto, a faixa de cima da zona segura,
+  // 25% da altura) e o fundo "auto" vira transparente (a pessoa aparece por baixo). O "topo" é uma estimativa com folga (uns 80 a 100 px
+  // acima do cabelo de verdade): 40 px abaixo dele o cartão ainda acaba uns 40 a 60 px acima do cabelo e cresce até esse limite.
+  // Na moldura o lugar já é a área livre acima do quadro.
+  const ZS = C.seguro, ROSTO = C.rosto, ACIMA = PARAM.area === "acima_do_rosto" && !C.moldura;
+  if (PARAM.area === "acima_do_rosto") {
+    if (!ACIMA) PARAM.area = null;
+    else {
+      const ya = ZS[1] + 20, yb = ROSTO ? ROSTO.topo + 40 : Math.round(ZS[1] + (ZS[3] - ZS[1]) * 0.25);
+      if (yb - ya < 200) console.warn(`[${ID}] não há espaço acima do rosto (só ${Math.max(0, Math.round(yb - ya))} px livres, o cartão pede uns 200): é melhor tela cheia com fundo ou moldura neste trecho. Desenhei o cartão com o que sobra (no mínimo 160 px) na zona segura de cima, o melhor que coube`);
+      PARAM.area = [ZS[0], ya, ZS[2], Math.max(yb, ya + 160)];
+      if (PARAM.fundo === "auto") PARAM.fundo = null;
+    }
+  }
+  // o retângulo do cartão (x0, y0, x1, y1) encosta no rosto, do topo da cabeça ao queixo, com 20 px de folga? Só vale com o fundo transparente
+  // (a pessoa aparece por baixo) e quando a área não é a "acima_do_rosto", que já fica acima da cabeça
+  const avisaRosto = (x0, y0, x1, y1) => { if (!fundo && !ACIMA && ROSTO && x0 < ROSTO.x1 + 20 && x1 > ROSTO.x0 - 20 && y0 < ROSTO.y1 + 20 && y1 > Math.min(ROSTO.y0, ROSTO.topo ?? ROSTO.y0) - 20)
+    console.warn(`[${ID}] o cartão cobre o rosto: use area: "acima_do_rosto" ou desça/suba a area`); };
+  // ------------------------------------------------------------------ ajudantes do kit 2D (iguais em todas as cenas do kit; não precisa mexer)
+  const sem = (s) => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const palavra = (txt, depois, padrao) => { const a = sem(txt), p = a && (C.palavras || []).find((w) => w.t >= depois - 1e-3 && sem(w.texto).startsWith(a)); return p ? p.t : padrao; };
+  const momento = (m, padrao) => (typeof m === "number" ? m : typeof m === "string" ? palavra(m, 0, padrao)
+    : m && typeof m === "object" ? palavra(m.palavra || "", m.depois == null ? 0 : momento(m.depois, 0), m.padrao == null ? padrao : m.padrao) : padrao);
+  // fila: uma ação de cada vez; a próxima espera a anterior terminar e ficar parada PARAM.pausa segundos
+  let fimUltima = C.moldura ? Math.max(0, C.moldura.fechada_em || 0) : 0, livre = fimUltima + PARAM.entrada;
+  function agenda(quer, dur, colada) {
+    const t = Math.max(quer, colada ? fimUltima : livre);
+    if (t - quer > 0.4) console.warn(`[${ID}] uma ação entrou ${(t - quer).toFixed(2)} s depois da palavra: afaste as palavras ou diminua "pausa"`);
+    fimUltima = t + dur; livre = fimUltima + PARAM.pausa; return t;
+  }
+  const cor = (n) => C.cores[n] || n;
+  const rgb = (h) => { h = String(h).replace("#", ""); if (h.length === 3) h = h.replace(/./g, "$&$&"); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)); };
+  const mistura = (a, b, k) => "#" + rgb(a).map((v, i) => Math.round(v + (rgb(b)[i] - v) * k).toString(16).padStart(2, "0")).join("");
+  // texto: largura estimada da Montserrat até o peso 900, com folga (a fonte ainda não carregou quando a cena monta), quebra e o maior tamanho que cabe
+  const peso = (ch) => { const b = ch.normalize("NFD")[0]; return b === " " ? 0.28 : "MW".includes(b) ? 1 : "mw".includes(b) ? 0.92 : "iljI.,:;'!|".includes(b) ? 0.32 : /[A-Z]/.test(b) ? 0.76 : /[0-9]/.test(b) ? 0.68 : 0.62; };
+  const larg = (t, px) => [...String(t)].reduce((s, ch) => s + peso(ch), 0) * px * 1.1;
+  const linhas = (t, px, w) => String(t).split(/\s+/).filter(Boolean).reduce((ls, p) => { const u = ls[ls.length - 1]; if (u !== undefined && larg(u + " " + p, px) <= w) ls[ls.length - 1] = u + " " + p; else ls.push(p); return ls; }, []);
+  const cabe = (t, w, h, maior, menor, max) => { for (let px = Math.round(maior); px > menor; px--) { const ls = linhas(t, px, w); if (ls.length <= max && ls.every((l) => larg(l, px) <= w) && ls.length * px * 1.16 <= h) return px; } return Math.round(menor); };
+  // onde a cena fica: PARAM.area, a área livre da moldura ou a zona segura (sem a faixa da legenda, com PARAM.legenda)
+  const A = PARAM.area ? PARAM.area.slice() : C.moldura && C.moldura.area_livre ? C.moldura.area_livre.slice()
+    : [C.seguro[0], C.seguro[1], C.seguro[2], PARAM.legenda ? Math.round(C.seguro[1] + (C.seguro[3] - C.seguro[1]) * 0.7) : C.seguro[3]];
+  const AW = A[2] - A[0], AH = A[3] - A[1];
+  const fundo = PARAM.fundo === "auto" ? (C.moldura ? null : "papel") : PARAM.fundo;
+  function pintaFundo(el) {
+    if (fundo === "papel" && C.fundo_css) el.style.cssText += ";" + C.fundo_css;   // estilo escuro: o fundo do próprio estilo (grade e brilho)
+    else if (fundo === "papel") { const g = Math.round(60 * U); Object.assign(el.style, { backgroundColor: C.cores.papel, backgroundSize: `${g}px ${g}px`, backgroundImage: `linear-gradient(${C.cores.linha} 2px,transparent 2px),linear-gradient(90deg,${C.cores.linha} 2px,transparent 2px)` }); }
+    else if (fundo) el.style.backgroundColor = fundo;
+  }
+  const novo = (tag, id, cls, pai, estilo, texto) => { const e = document.createElement(tag); if (id) e.id = id; if (cls) e.className = cls; if (estilo) Object.assign(e.style, estilo); if (texto != null) e.textContent = texto; pai.appendChild(e); return e; };
+  const px = (v) => `${v}px`;
+  const claro = (h) => { const [r, g, b] = rgb(h); return 0.299 * r + 0.587 * g + 0.114 * b > 150; };   // letra escura em fundo claro
+  // letra sobre uma cor: escura em fundo claro, branca em fundo escuro. "escuro" é a tinta do estilo (a letra escura de
+  // papelaria e noite) ou, num estilo escuro (tinta clara), o papel
+  const escuro = claro(C.cores.tinta) ? C.cores.papel : C.cores.tinta;
+  const sobre = (fundo) => (claro(fundo) ? escuro : "#ffffff");
+
+  // ------------------------------------------------------------------ o bloco: título, linhas pautadas e uma linha por item (cada uma nasce invisível até a vez dela)
+  const $ = (id) => document.getElementById(id);
+  pintaFundo($("k2dn-fundo"));
+  const TIT = PARAM.titulo == null ? "" : String(PARAM.titulo).trim();
+  const IT = (Array.isArray(PARAM.itens) ? PARAM.itens : []).filter((it) => it && String(it.texto || "").trim());
+  if (!IT.length) { console.error(`[${ID}] o parâmetro "itens" está vazio: escreva as linhas da lista`); IT.push({ texto: "?", palavra: 1 }); }
+  const cV = cor("verde"), cD = C.cores.destaque, cont = $("k2dn-conteudo"), tit = $("k2dn-titulo"), div = $("k2dn-divisor");
+  const linhasEl = IT.map((it, i) => {
+    const destaque = !!it.destaque, letra = destaque ? sobre(cD) : C.cores.tinta;
+    const el = novo("div", `k2dn-item-${i}`, "k2dn-item", cont);
+    const faixa = destaque ? novo("div", `k2dn-faixa-${i}`, "k2dn-faixa", el, { background: cD }) : null;
+    const bola = novo("div", `k2dn-bola-${i}`, "k2dn-bola", el);
+    const ok = novo("div", `k2dn-ok-${i}`, "k2dn-ok", el, { background: cV, color: sobre(cV) });
+    ok.innerHTML = `<svg viewBox="0 0 44 44"><path d="M11 23L19 31L33 14"/></svg>`;
+    const txt = novo("div", `k2dn-texto-${i}`, "k2dn-texto", el, { color: letra }, String(it.texto).trim());
+    const regua = i < IT.length - 1 ? novo("div", `k2dn-regua-${i}`, "k2dn-regua", cont, { background: C.cores.linha }) : null;
+    return { it, destaque, el, faixa, bola, ok, txt, regua, aro: destaque ? sobre(cD) : mistura(C.cores.tinta, C.cores.papel, 0.55) };
+  });
+  if (!TIT) { tit.style.display = "none"; div.style.display = "none"; } else tit.textContent = TIT;
+
+  // ------------------------------------------------------------------ as medidas numa escala k (o tamanho de cada linha vem do navegador, com a fonte carregada)
+  // em área baixa e larga (o cartão acima da cabeça) o bloco usa a largura toda: a letra cresce até a altura que sobra, em vez de a largura encolher junto com ela
+  const baixa = AH / AW < 0.45;
+  const poe = (k) => {
+    const u = U * k, bw = Math.max(3, 4 * u), W = Math.min(AW - 40 * u, baixa ? Math.max(820 * u, 4.6 * AH) : Math.max(820 * u, 600 * U)), Wc = W - 2 * bw, P = 30 * u, fs = Math.round(46 * u), lh = Math.round(fs * 1.28);
+    const d = Math.round(fs * 0.88), xt = P + d + 22 * u, tw = Wc - xt - P, pv = (baixa ? 12 : 18) * u, dv = Math.max(2, 3 * u);
+    let y = 8 * u;
+    if (TIT) {
+      const fsT = cabe(TIT, Wc - 2 * P, AH, (baixa ? 46 : 54) * u, 24 * u, 1), hT = Math.round(fsT * 1.25), ti = (baixa ? 14 : 24) * u, gp = (baixa ? 8 : 14) * u;
+      Object.assign(tit.style, { left: px(P), top: px(ti), fontSize: px(fsT), lineHeight: px(hT), color: C.cores.tinta });
+      Object.assign(div.style, { left: px(P), top: px(ti + hT + gp), width: px(Wc - 2 * P), height: px(dv), background: C.cores.linha });
+      y = ti + hT + gp + dv + 4 * u;
+    }
+    linhasEl.forEach((r) => {
+      Object.assign(r.txt.style, { left: px(xt), top: px(pv), width: px(tw), fontSize: px(fs), lineHeight: px(lh) });
+      const h = 2 * pv + r.txt.offsetHeight, y0 = pv + (lh - d) / 2;
+      Object.assign(r.el.style, { left: 0, top: px(y), width: px(Wc), height: px(h) });
+      Object.assign(r.bola.style, { left: px(P), top: px(y0), width: px(d), height: px(d), border: `${Math.max(3, 4 * u)}px solid ${r.aro}` });
+      Object.assign(r.ok.style, { left: px(P), top: px(y0), width: px(d), height: px(d) });
+      if (r.faixa) Object.assign(r.faixa.style, { left: px(10 * u), top: px(5 * u), width: px(Wc - 20 * u), height: px(h - 10 * u), borderRadius: px(Math.min(26 * u, (h - 10 * u) / 2)) });
+      if (r.regua) Object.assign(r.regua.style, { left: px(P), top: px(y + h - dv / 2), width: px(Wc - 2 * P), height: px(dv) });
+      y += h;
+    });
+    return { u, bw, W, Wc, H: y + 8 * u + 2 * bw, S: 12 * u };
+  };
+
+  // ------------------------------------------------------------------ a linha do tempo (montada com a fonte carregada, porque a altura de cada linha é medida no navegador)
+  const montar = () => {
+    // a maior escala em que o cartão inteiro (com a sombra dura) cabe na área
+    let k = Math.min(1.35, AW / (800 * U)), g = poe(k);
+    while (k > 0.3 && g.H + g.S > AH) { k -= 0.02; g = poe(k); }
+    const { u, bw, W, H, S } = g, R = 40 * u, X = A[0] + (AW - W) / 2, Y = A[1] + (AH - H - S) / 2;
+    Object.assign($("k2dn-cartao").style, { left: px(X), top: px(Y), width: px(W), height: px(H + S) });
+    Object.assign($("k2dn-borda").style, { left: 0, top: 0, width: px(W), height: px(H + S), borderRadius: px(R), background: C.cores.base });   // a borda e a sombra dura são a mesma peça
+    Object.assign($("k2dn-corpo").style, { left: px(bw), top: px(bw), width: px(W - 2 * bw), height: px(H - 2 * bw), borderRadius: px(R - bw), background: C.cores.papel });
+    Object.assign(cont.style, { left: px(bw), top: px(bw), width: px(W - 2 * bw), height: px(H - 2 * bw) });
+    avisaRosto(X, Y, X + W, Y + H + S);
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#k2dn-fundo", { opacity: 0 }, { opacity: 1, duration: Math.max(0.01, PARAM.entrada), ease: "power1.out" }, 0);
+    const tE = agenda(momento(PARAM.entra, 0), 0.45);
+    // nada anima escala no kit: o Chrome guarda o desenho da escala antiga por um tempo e o render deixa de sair igual
+    tl.fromTo("#k2dn-cartao", { opacity: 0, y: 60 * u }, { opacity: 1, y: 0, duration: 0.45, ease: "back.out(1.5)" }, tE);
+    // as ações na ordem do tempo: escrever o item (começa um pouco antes da palavra) e marcar o check (nunca antes de o item estar escrito)
+    const acoes = [];
+    IT.forEach((it, i) => {
+      const q = momento(it.palavra, 1 + i * 1.3) - 0.1;
+      acoes.push({ i, q, check: false });
+      if (it.check) acoes.push({ i, q: Math.max(momento(it.check, q + 1.1), q + 0.5), check: true });
+    });
+    acoes.sort((a, b) => a.q - b.q || (a.check ? 1 : -1));
+    acoes.forEach((a) => {
+      const r = linhasEl[a.i], t = agenda(a.q, a.check ? 0.4 : 0.5), atraso = r.destaque ? 0.1 : 0;
+      if (!a.check) {
+        tl.fromTo(r.el, { opacity: 0 }, { opacity: 1, duration: 0.05, ease: "none" }, t);
+        if (r.faixa) tl.fromTo(r.faixa, { opacity: 1, clipPath: "inset(0% 100% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", duration: 0.4, ease: "power2.out" }, t);
+        // o texto abre da esquerda para a direita (a linha de destaque já vai na frente, para a letra nunca cair sobre o fundo)
+        tl.fromTo(r.txt, { clipPath: "inset(0% 100% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", duration: 0.45, ease: "power2.out" }, t + atraso);
+        tl.fromTo(r.txt, { opacity: 0 }, { opacity: 1, duration: 0.04, ease: "none", immediateRender: false }, t + atraso);
+      } else {
+        // a bolinha vira check verde: o disco entra e o traço do check se desenha; o texto escurece um pouco (menos na linha de destaque)
+        tl.fromTo(r.ok, { opacity: 0 }, { opacity: 1, duration: 0.14, ease: "power1.out" }, t);
+        tl.fromTo(r.ok.firstChild, { clipPath: "inset(0% 100% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", duration: 0.22, ease: "power2.out" }, t + 0.1);
+        if (!r.destaque) tl.to(r.txt, { opacity: 0.55, duration: 0.3, ease: "power1.out", immediateRender: false }, t + 0.1);
+      }
+    });
+    if (DUR - PARAM.saida - fimUltima < 0.6) console.warn(`[${ID}] a última ação termina a ${(DUR - PARAM.saida - fimUltima).toFixed(2)} s do fim da cena: deixe a lista parada pelo menos 0,6 s (estenda o "ate" da cena)`);
+    if (PARAM.saida > 0) tl.fromTo(["#k2dn-fundo", "#k2dn-cartao"], { opacity: 1 }, { opacity: 0, duration: PARAM.saida, ease: "power1.in", immediateRender: false }, Math.max(0, DUR - PARAM.saida));
+    window.__timelines["k2d_notas"] = tl;
+  };
+  // a letra de verdade precisa estar carregada antes de medir; a timeline só é registrada no fim
+  (document.fonts && document.fonts.load ? document.fonts.load(`800 ${Math.round(46 * U)}px Montserrat`).then(() => document.fonts.load(`900 ${Math.round(54 * U)}px Montserrat`)) : Promise.resolve()).then(montar, montar);
+})();
+</script>
+</template>
+</body></html>

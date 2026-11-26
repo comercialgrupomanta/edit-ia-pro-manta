@@ -1,0 +1,25 @@
+[project]
+name = "editor-video"
+version = "0.1.0"
+description = "Skill de edição de vídeo por conversa para Claude Code e Codex, focada em criativos verticais de venda"
+requires-python = ">=3.10,<3.14"
+dependencies = [
+    "numpy>=1.26",
+    "pillow>=10.3",
+    "requests>=2.31",
+    # Detecção de rosto (YuNet) para posicionar texto sem cobrir a cara.
+    "opencv-python-headless>=5.0",
+    # Transcrição local: GPU (mlx) no Mac com chip Apple e macOS 14+ (Darwin 23+), CPU nos outros.
+    "mlx-whisper>=0.4; sys_platform == 'darwin' and platform_machine == 'arm64' and platform_release >= '23'",
+    # 17/11/2026: também no Mac com chip Apple, como reserva quando o mlx não abre ("No Metal device available": modo
+    # protegido do Codex, sessão sem tela, máquina virtual)
+    "faster-whisper>=1.1",
+    # Recorte da pessoa (tela verde): modelo selfie_multiclass em ONNX, em todos os sistemas.
+    "onnxruntime>=1.17",
+    # onnxruntime (usado pelo faster-whisper e pela tela verde) parou de publicar pacote para Mac Intel e
+    # macOS 13 na 1.24.
+    "onnxruntime<1.24; sys_platform == 'darwin' and (platform_machine == 'x86_64' or platform_release < '23')",
+]
+
+[tool.uv]
+package = false

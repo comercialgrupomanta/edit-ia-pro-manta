@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="referrer" content="no-referrer">
+<title>Preview da edição</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23121418'/%3E%3Cpath d='M9 8h4v16H9zM19 8l7 8-7 8z' fill='%2350D6AE'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div class="app" id="app">
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8"/><path d="M9 8h4v16H9zM19 8l7 8-7 8z"/></svg>
+      <div class="brand-text">
+        <span class="brand-name">Preview da edição</span>
+        <span class="project" id="project-name"></span>
+      </div>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="Etapas">
+      <button class="tab" role="tab" id="tab-cut" data-tab="cut" aria-controls="view-cut" aria-selected="true">Corte<span class="tab-dot" aria-hidden="true"></span></button>
+      <button class="tab" role="tab" id="tab-style" data-tab="style" aria-controls="view-style" aria-selected="false">Estilo<span class="tab-dot" aria-hidden="true"></span></button>
+      <button class="tab" role="tab" id="tab-final" data-tab="final" aria-controls="view-final" aria-selected="false">Final<span class="tab-dot" aria-hidden="true"></span></button>
+    </nav>
+    <button class="icon-btn help-btn" id="help-btn" type="button" aria-label="Atalhos do teclado" title="Atalhos do teclado (?)">?</button>
+  </header>
+
+  <div class="statusline" id="statusline" role="status" aria-live="polite">
+    <span class="status-dot" aria-hidden="true"></span>
+    <span class="status-badge" id="status-badge" hidden>Sua vez</span>
+    <span class="status-text" id="status-text">Conectando ao preview…</span>
+    <span class="status-meta" id="status-meta"></span>
+  </div>
+
+  <main class="main">
+    <section class="view" id="view-cut" role="tabpanel" aria-labelledby="tab-cut"></section>
+    <section class="view" id="view-style" role="tabpanel" aria-labelledby="tab-style" hidden>
+      <div class="empty" data-style-empty hidden>
+        <div class="empty-visual" aria-hidden="true"><span class="pulse"></span></div>
+        <h2>Os estilos ainda não chegaram</h2>
+        <p>Assim que o agente preparar as opções de estilo, elas aparecem aqui sozinhas.</p>
+      </div>
+      <div class="style-layout" data-style-main hidden>
+        <div class="style-form">
+          <section class="style-section">
+            <header class="section-head"><span class="step">1</span><div><h3>Tipo de edição</h3><p>Como você aparece na tela.</p></div></header>
+            <div class="type-grid" data-edit-types role="radiogroup" aria-label="Tipo de edição"></div>
+            <div class="tv-pos" data-tv-pos hidden>
+              <p class="field-label">Onde você aparece na tela verde</p>
+              <div class="tv-pos-grid" data-tv-pos-list role="radiogroup" aria-label="Posição na tela verde"></div>
+              <p class="tv-note" data-tv-note></p>
+              <p class="field-help">Imagem em cima ou embaixo não aparece dividida: vira o fundo atrás de você. Tela cheia e janela continuam por cima. O recorte leva uns 3 minutos por minuto de vídeo.</p>
+            </div>
+          </section>
+
+          <section class="style-section">
+            <header class="section-head"><span class="step">2</span><div><h3>Cor de destaque</h3><p>Usada nas legendas, no gancho e na chamada.</p></div></header>
+            <div class="accent-row">
+              <label class="color-well" title="Escolher cor">
+                <input type="color" data-accent-picker value="#ffc400" aria-label="Seletor de cor">
+              </label>
+              <label class="hex-field">
+                <span class="sr-only">Código da cor</span>
+                <input type="text" data-accent-hex value="#FFC400" maxlength="7" spellcheck="false" autocomplete="off" inputmode="text" aria-describedby="hex-help">
+              </label>
+              <div class="swatches" data-swatches aria-label="Cores prontas"></div>
+            </div>
+            <p class="field-help" id="hex-help" data-hex-help>Formato #RRGGBB.</p>
+          </section>
+
+          <section class="style-section">
+            <header class="section-head"><span class="step">3</span><div><h3>Gancho</h3><p>A frase que aparece nos primeiros segundos.</p></div></header>
+            <label class="field">
+              <span class="field-label">Texto do gancho <span class="counter" data-hook-count></span></span>
+              <input type="text" data-hook-text maxlength="90" placeholder="Ex.: Você está perdendo venda assim">
+              <span class="field-help">Deixe vazio para o agente sugerir.</span>
+            </label>
+            <div class="card-grid" data-hook-styles role="radiogroup" aria-label="Estilo do gancho"></div>
+          </section>
+
+          <section class="style-section">
+            <header class="section-head"><span class="step">4</span><div><h3>Legendas</h3><p>Pensadas para quem assiste sem som.</p></div></header>
+            <div class="card-grid" data-caption-styles role="radiogroup" aria-label="Estilo da legenda"></div>
+          </section>
+
+          <section class="style-section">
+            <header class="section-head"><span class="step">5</span><div><h3>Elementos</h3><p>Ligue só o que combina com o seu vídeo.</p></div></header>
+            <div class="toggle-list" data-elements></div>
+          </section>
+
+          <section class="style-section">
+            <header class="section-head"><span class="step">6</span><div><h3>Trilha de fundo</h3><p>Escolha o clima da música. A trilha sai da sua biblioteca, sem gerar de novo.</p></div></header>
+            <div class="music-grid" data-music role="radiogroup" aria-label="Trilha de fundo"></div>
+            <p class="field-help" data-music-help>Carregando a sua biblioteca de trilhas…</p>
+          </section>
+
+          <section class="style-section">
+            <header class="section-head"><span class="step">7</span><div><h3>Remover ruído de fundo</h3><p>Limpa chiado, ventilador e barulho de rua atrás da sua voz.</p></div></header>
+            <div class="noise-grid" data-denoise role="radiogroup" aria-label="Remover ruído de fundo"></div>
+            <p class="field-help">Vale só para o vídeo final. O corte que você aprovou não muda.</p>
+          </section>
+
+          <section class="style-section">
+            <header class="section-head"><span class="step">8</span><div><h3>Chamada no final</h3><p>O card que pede a ação nos últimos segundos.</p></div></header>
+            <label class="field">
+              <span class="field-label">Texto da chamada</span>
+              <input type="text" data-cta-text maxlength="80" placeholder="Ex.: Toque em Saiba Mais">
+              <span class="field-help" data-cta-help>Deixe vazio para o agente sugerir.</span>
+            </label>
+          </section>
+
+          <section class="style-section">
+            <header class="section-head"><span class="step">9</span><div><h3>Recado para o agente</h3><p>Opcional. Qualquer detalhe que ajude.</p></div></header>
+            <label class="field">
+              <span class="sr-only">Recado</span>
+              <textarea data-style-note rows="3" maxlength="1500" placeholder="Ex.: quero algo mais sóbrio, sem muita animação"></textarea>
+            </label>
+          </section>
+        </div>
+
+        <aside class="style-aside">
+          <div class="card preview-card">
+            <div class="seg-toggle" role="tablist" aria-label="Amostra">
+              <button type="button" class="seg on" data-pv="hook" aria-pressed="true">Gancho</button>
+              <button type="button" class="seg" data-pv="caption" aria-pressed="false">Legenda</button>
+            </div>
+            <div class="pv-frame">
+              <img data-pv-img alt="" hidden>
+              <div class="pv-placeholder" data-pv-placeholder><span data-pv-label></span><small>Sem amostra ainda</small></div>
+            </div>
+            <p class="hint" data-sample-note></p>
+          </div>
+          <div class="card summary-card">
+            <dl class="summary" data-summary></dl>
+            <div class="save-row">
+              <span class="save-state" data-style-saved></span>
+              <button type="button" class="btn primary block" data-save-style>Salvar estilo</button>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+    <section class="view" id="view-final" role="tabpanel" aria-labelledby="tab-final" hidden></section>
+  </main>
+</div>
+
+<template id="review-template">
+  <div class="empty" data-empty hidden>
+    <div class="empty-visual" aria-hidden="true"><span class="pulse"></span></div>
+    <h2 data-empty-title></h2>
+    <p data-empty-text></p>
+  </div>
+  <div class="review" data-review hidden>
+    <div class="player-col">
+      <div class="player-frame" data-frame>
+        <video data-video playsinline preload="auto"></video>
+        <button class="big-play" type="button" data-bigplay aria-label="Reproduzir">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>
+        </button>
+        <div class="video-msg" data-video-msg hidden></div>
+      </div>
+      <div class="transport">
+        <button class="icon-btn play-btn" type="button" data-play aria-label="Reproduzir ou pausar (Espaço)" title="Reproduzir ou pausar (Espaço)">
+          <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>
+          <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>
+        </button>
+        <div class="timecode" aria-label="Tempo"><span data-time>00:00.00</span><span class="tc-sep">/</span><span class="tc-total" data-duration>00:00.00</span></div>
+        <div class="transport-steps">
+          <button class="icon-btn small" type="button" data-jump="-1" aria-label="Voltar 1 segundo" title="Voltar 1 segundo (Shift + ←)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 6 5 12l6 6M18 6l-6 6 6 6"/></svg>
+          </button>
+          <button class="icon-btn small" type="button" data-step="-1" aria-label="Voltar 1 quadro" title="Voltar 1 quadro (←)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
+          </button>
+          <button class="icon-btn small" type="button" data-step="1" aria-label="Avançar 1 quadro" title="Avançar 1 quadro (→)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+          </button>
+          <button class="icon-btn small" type="button" data-jump="1" aria-label="Avançar 1 segundo" title="Avançar 1 segundo (Shift + →)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 6 6-6 6M13 6l6 6-6 6"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="now-playing" data-now></div>
+    </div>
+
+    <div class="work-col">
+      <div class="card timeline-card">
+        <div class="card-head">
+          <h3>Linha do tempo</h3>
+          <div class="tl-zoom">
+            <span class="hint">Arraste para navegar · 2 cliques marcam o trecho</span>
+            <button class="icon-btn small" type="button" data-zoom="out" aria-label="Diminuir o zoom" title="Diminuir o zoom (tecla -)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M8 11h6M20 20l-3.6-3.6"/></svg>
+            </button>
+            <span class="zoom-level" data-zoom-level title="Zoom da linha do tempo">1x</span>
+            <button class="icon-btn small" type="button" data-zoom="in" aria-label="Aumentar o zoom" title="Aumentar o zoom (tecla +)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M8 11h6M11 8v6M20 20l-3.6-3.6"/></svg>
+            </button>
+            <button class="btn zoom-fit" type="button" data-zoom="fit" title="Mostrar o vídeo inteiro (tecla 0)">Tudo</button>
+          </div>
+        </div>
+        <div class="tl-scroll" data-tl-scroll>
+          <div class="timeline" data-timeline>
+            <div class="tl-ruler" data-ruler></div>
+            <div class="tl-layers" data-layers hidden></div>
+            <div class="tl-segments" data-segments></div>
+            <div class="tl-strip" data-filmstrip><img alt="" data-filmstrip-img draggable="false"></div>
+            <div class="tl-wave" data-wave></div>
+            <div class="tl-overlay" data-marks-overlay></div>
+            <div class="tl-selection" data-selection hidden></div>
+            <div class="tl-playhead" data-playhead><span class="ph-knob"></span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card trims-card" data-trims-card hidden>
+        <div class="card-head">
+          <h3>Esticar trechos <span class="count" data-trim-count></span></h3>
+          <span class="save-state" data-trims-state></span>
+        </div>
+        <p class="hint">Cortou o fim de uma palavra? Puxe a alça da borda do trecho na linha do tempo. O agente estica no bruto e renderiza de novo.</p>
+        <ul class="trims-list" data-trims-list></ul>
+        <div class="trims-actions">
+          <button class="btn ghost" type="button" data-clear-trims>Desfazer tudo</button>
+          <button class="btn secondary" type="button" data-save-trims>Enviar ajustes</button>
+        </div>
+      </div>
+
+      <div class="card marks-card">
+        <div class="card-head">
+          <h3>Marcações <span class="count" data-mark-count></span></h3>
+          <span class="save-state" data-marks-state></span>
+        </div>
+        <p class="hint">Achou algo para mudar? Marque o começo e o fim do trecho e diga o que fazer.</p>
+        <div class="mark-tools">
+          <button class="btn" type="button" data-set-in>Marcar início <kbd>I</kbd></button>
+          <button class="btn" type="button" data-set-out>Marcar fim <kbd>O</kbd></button>
+          <button class="btn motion-btn" type="button" data-motion-here title="Pede uma animação neste ponto do vídeo">✦ Motion aqui <kbd>M</kbd></button>
+          <span class="pending" data-pending hidden></span>
+        </div>
+        <form class="note-box" data-note-box hidden>
+          <div class="note-range" data-note-range></div>
+          <input type="text" data-note-input maxlength="500" placeholder="O que mudar neste trecho? Ex.: tira essa parte" aria-label="O que mudar neste trecho">
+          <div class="note-actions">
+            <button type="button" class="btn ghost" data-note-cancel>Cancelar</button>
+            <button type="submit" class="btn accent-soft">Adicionar marcação</button>
+          </div>
+        </form>
+        <ul class="marks-list" data-marks-list></ul>
+        <p class="marks-empty" data-marks-empty>Nenhuma marcação ainda.</p>
+      </div>
+
+      <div class="actions-bar">
+        <div class="banner" data-banner hidden></div>
+        <label class="approve-note-wrap">
+          <span class="sr-only">Comentário para o agente (opcional)</span>
+          <input type="text" class="approve-note" data-approve-note maxlength="500" placeholder="Comentário para o agente (opcional)">
+        </label>
+        <div class="actions">
+          <a class="btn ghost download" data-download hidden download>Baixar vídeo</a>
+          <button class="btn secondary" type="button" data-save-marks>Salvar marcações</button>
+          <button class="btn primary" type="button" data-approve>Aprovar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<dialog class="dialog" id="help-dialog" aria-labelledby="help-title">
+  <form method="dialog">
+    <h2 id="help-title">Atalhos do teclado</h2>
+    <ul class="shortcuts">
+      <li><span><kbd>Espaço</kbd></span>Tocar ou pausar</li>
+      <li><span><kbd>←</kbd> <kbd>→</kbd></span>Voltar ou avançar 1 quadro</li>
+      <li><span><kbd>Shift</kbd> + <kbd>←</kbd> <kbd>→</kbd></span>Voltar ou avançar 1 segundo</li>
+      <li><span><kbd>I</kbd></span>Marcar o início do trecho</li>
+      <li><span><kbd>O</kbd></span>Marcar o fim e escrever o que mudar</li>
+      <li><span>2 cliques num trecho</span>Marcar aquele trecho inteiro de uma vez</li>
+      <li><span><kbd>Esc</kbd></span>Cancelar a marcação</li>
+      <li><span><kbd>+</kbd> <kbd>−</kbd></span>Aproximar ou afastar a linha do tempo</li>
+      <li><span><kbd>0</kbd></span>Voltar a linha do tempo pro vídeo inteiro</li>
+      <li><span><kbd>Ctrl</kbd> ou <kbd>⌘</kbd> + roda do mouse</span>Zoom no ponto onde o cursor está</li>
+      <li><span><kbd>?</kbd></span>Abrir esta ajuda</li>
+    </ul>
+    <p class="hint">Os atalhos funcionam nas abas Corte e Final, fora das caixas de texto.</p>
+    <div class="dialog-actions"><button class="btn primary" value="close">Entendi</button></div>
+  </form>
+</dialog>
+
+<dialog class="dialog" id="confirm-dialog" aria-labelledby="confirm-title">
+  <form method="dialog">
+    <h2 id="confirm-title" data-confirm-title></h2>
+    <p data-confirm-text></p>
+    <div class="dialog-actions">
+      <button class="btn ghost" value="cancel">Voltar</button>
+      <button class="btn primary" value="ok" data-confirm-ok>Confirmar</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="/app.js"></script>
+</body>
+</html>

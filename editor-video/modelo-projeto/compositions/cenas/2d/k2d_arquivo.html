@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="UTF-8"/><title>k2d · arquivo que muda de estado (a faixa fica limpa)</title></head>
+<body>
+<!--
+  Kit 2D (a): um arquivo de vídeo que muda de estado sem mudar de desenho, de cor nem de lugar. Começa parado,
+  com a faixa da gravação cheia de respiros; a cada ação dita, só uma parte muda: os respiros acendem, depois
+  somem e a fala se junta (o relógio conta até a duração nova), e o selo troca de texto e de cor. Uma ação de
+  cada vez, com tudo parado depois de cada uma. O arquivo nunca pula de posição nem vira outro desenho.
+  Serve para "tirou os silêncios", "cortou os erros", "ficou mais curto": qualquer antes e depois que acontece
+  NO MESMO objeto. Para um celular com a conversa que muda, veja k2d_conversa.html.
+  Números (duração) só medidos (cut_timeline.json, a fonte): sem medida, "duracao": null.
+  Guia: references/animacao.md ("Kit 2D"). Para usar: copie para compositions/cenas/<nome>.html, troque
+  "k2d_arquivo" (template, raiz e ID) e o prefixo "k2da-", mude os PARÂMETROS e ligue no projeto.json em
+  "cenas_proprias".
+  Fora do 9:16, a raiz leva o tamanho do vídeo (data-width="1920" data-height="1080" no 16:9); o check
+  acusa se esquecer.
+-->
+<template id="k2d_arquivo-template">
+<style>
+@font-face{font-family:Montserrat;src:url("assets/fontes/Montserrat.ttf") format("truetype");font-weight:100 900;font-display:block}
+@font-face{font-family:"JetBrains Mono";src:url("assets/fontes/JetBrainsMono.ttf") format("truetype");font-weight:100 800;font-display:block}
+#root{position:absolute;inset:0;overflow:hidden;font-family:Montserrat}
+#k2da-fundo{position:absolute;inset:0;opacity:0}
+#k2da-cartao{position:absolute;box-sizing:border-box;opacity:0}
+#k2da-icone{position:absolute}
+#k2da-play{position:absolute;inset:28%;clip-path:polygon(18% 0,100% 50%,18% 100%)}
+#k2da-nome{position:absolute;display:block;font-weight:800;white-space:nowrap}
+#k2da-relogio{position:absolute;display:block;font-family:"JetBrains Mono";font-weight:700;text-align:right;white-space:nowrap}
+#k2da-trilho{position:absolute;overflow:hidden}
+#k2da-fim{position:absolute}
+.k2da-fala{position:absolute;overflow:hidden}
+.k2da-barra{position:absolute}
+.k2da-respiro{position:absolute}
+.k2da-silencio{position:absolute;left:0;right:0}
+.k2da-marca{position:absolute;inset:0;opacity:0}
+#k2da-selo{position:absolute;overflow:hidden}
+.k2da-selo-cor{position:absolute;inset:0;opacity:0}
+.k2da-selo-txt{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:900;color:#fff;white-space:nowrap;opacity:0}
+</style>
+<div id="root" data-composition-id="k2d_arquivo" data-width="1080" data-height="1920" data-duration="6">
+  <div id="k2da-fundo"></div>
+  <div id="k2da-cartao">
+    <div id="k2da-icone"><div id="k2da-play"></div></div>
+    <span id="k2da-nome">gravacao.mp4</span>
+    <span id="k2da-relogio">&#8203;0:35</span>
+    <div id="k2da-trilho"><div id="k2da-fim"></div></div>
+    <div id="k2da-selo"></div>
+  </div>
+</div>
+<script>
+(function () {
+  const ID = "k2d_arquivo";
+  // ------------------------------------------------------------------ PARÂMETROS (troque aqui)
+  // Tempo: número (segundos da cena), "palavra" ou {palavra, depois, padrao}. UMA palavra, procurada na fala do
+  // trecho sem acento e pelo começo; "depois" pula as repetições anteriores; "padrao" vale quando a palavra não
+  // aparece (cena aberta sozinha no estúdio, transcrição que mudou).
+  const PARAM = {
+    nome: "gravacao.mp4",            // o nome escrito no arquivo (o de verdade, ou um neutro)
+    // a faixa da gravação: os trechos de fala (tamanhos relativos) e os respiros entre eles (mesma unidade;
+    // um a menos que as falas). É um desenho, não uma medida: não escreva número em cima dela
+    falas: [3.2, 1.6, 2.4, 1.2, 2.8],
+    respiros: [1.1, 0.7, 1.4, 0.9],
+    duracao: { antes: "0:35", depois: "0:22" },   // só números medidos; null = sem relógio
+    selo: { antes: "COM RESPIROS", depois: "LIMPO", corAntes: "vermelho", corDepois: "verde" },   // null = sem selo
+    // as ações, uma de cada vez, na ordem da fala:
+    //   "marca": os respiros acendem em vermelho (mostra o que vai sair)
+    //   "fecha": os respiros somem e a fala se junta, no mesmo lugar; o relógio conta até a duração de depois
+    //   "selo":  o selo troca de texto e de cor
+    acoes: [
+      { tipo: "marca", em: { palavra: "erro", padrao: 1.2 } },
+      { tipo: "fecha", em: { palavra: "cortou", padrao: 2.6 } },
+      { tipo: "selo", em: { palavra: "cortou", padrao: 3.8 } },
+    ],
+    entra: 0,                        // quando o arquivo aparece (fica parado uns "pausa" segundos antes da 1ª ação)
+    pausa: 0.6,                      // tudo parado pelo menos isso depois de cada ação
+    legenda: true,                   // tela cheia: deixa livre a faixa da legenda (a cena usa os 70% de cima da zona segura)
+    fundo: "auto",                   // "auto" (papel em tela cheia, transparente na moldura), "papel", "#rrggbb" ou null
+    area: null,                      // [x0, y0, x1, y1] em px; null = área livre da moldura ou a zona segura
+    entrada: 0.2,
+    saida: 0.25,
+  };
+  // ------------------------------------------------------------------ dados do build.py (padrões para abrir sozinha)
+  const C = Object.assign({ palavras: [], duracao: 6, largura: 1080, altura: 1920, seguro: [140, 230, 940, 1530], rosto: null, moldura: null,
+    cores: { papel: "#fffdfd", linha: "#e6ddf8", base: "#c7b7ef", destaque: "#665080", tinta: "#352c40", verde: "#2e9e5b", vermelho: "#e5484d" } },
+    (window.__cenas || {})[ID] || {});
+  const DUR = C.duracao, U = Math.min(C.largura, C.altura) / 1080;
+  // a raiz precisa do tamanho do vídeo: em 16:9 (ou outro formato) troque data-width e data-height da raiz, senão a cena sai cortada
+  const raiz = document.getElementById("k2da-fundo").parentElement;
+  if (raiz.offsetWidth && (Math.abs(raiz.offsetWidth - C.largura) > 2 || Math.abs(raiz.offsetHeight - C.altura) > 2))
+    console.error(`[${ID}] a raiz da cena tem ${raiz.offsetWidth} x ${raiz.offsetHeight} e o vídeo ${C.largura} x ${C.altura}: troque data-width e data-height da raiz`);
+  // ------------------------------------------------------------------ ajudantes do kit 2D (iguais em todas as cenas do kit; não precisa mexer)
+  const sem = (s) => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const palavra = (txt, depois, padrao) => { const a = sem(txt), p = a && (C.palavras || []).find((w) => w.t >= depois - 1e-3 && sem(w.texto).startsWith(a)); return p ? p.t : padrao; };
+  const momento = (m, padrao) => (typeof m === "number" ? m : typeof m === "string" ? palavra(m, 0, padrao)
+    : m && typeof m === "object" ? palavra(m.palavra || "", m.depois == null ? 0 : momento(m.depois, 0), m.padrao == null ? padrao : m.padrao) : padrao);
+  // fila: uma ação de cada vez; a próxima espera a anterior terminar e ficar parada PARAM.pausa segundos
+  let fimUltima = C.moldura ? Math.max(0, C.moldura.fechada_em || 0) : 0, livre = fimUltima + PARAM.entrada;
+  function agenda(quer, dur, colada) {
+    const t = Math.max(quer, colada ? fimUltima : livre);
+    if (t - quer > 0.4) console.warn(`[${ID}] uma ação entrou ${(t - quer).toFixed(2)} s depois da palavra: afaste as palavras ou diminua "pausa"`);
+    fimUltima = t + dur; livre = fimUltima + PARAM.pausa; return t;
+  }
+  const cor = (n) => C.cores[n] || n;
+  const rgb = (h) => { h = String(h).replace("#", ""); if (h.length === 3) h = h.replace(/./g, "$&$&"); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)); };
+  const mistura = (a, b, k) => "#" + rgb(a).map((v, i) => Math.round(v + (rgb(b)[i] - v) * k).toString(16).padStart(2, "0")).join("");
+  // texto: largura estimada da Montserrat até o peso 900, com folga (a fonte ainda não carregou quando a cena monta), quebra e o maior tamanho que cabe
+  const peso = (ch) => { const b = ch.normalize("NFD")[0]; return b === " " ? 0.28 : "MW".includes(b) ? 1 : "mw".includes(b) ? 0.92 : "iljI.,:;'!|".includes(b) ? 0.32 : /[A-Z]/.test(b) ? 0.76 : /[0-9]/.test(b) ? 0.68 : 0.62; };
+  const larg = (t, px) => [...String(t)].reduce((s, ch) => s + peso(ch), 0) * px * 1.1;
+  const linhas = (t, px, w) => String(t).split(/\s+/).filter(Boolean).reduce((ls, p) => { const u = ls[ls.length - 1]; if (u !== undefined && larg(u + " " + p, px) <= w) ls[ls.length - 1] = u + " " + p; else ls.push(p); return ls; }, []);
+  const cabe = (t, w, h, maior, menor, max) => { for (let px = Math.round(maior); px > menor; px--) { const ls = linhas(t, px, w); if (ls.length <= max && ls.every((l) => larg(l, px) <= w) && ls.length * px * 1.16 <= h) return px; } return Math.round(menor); };
+  // onde a cena fica: PARAM.area, a área livre da moldura ou a zona segura (sem a faixa da legenda, com PARAM.legenda)
+  const A = PARAM.area ? PARAM.area.slice() : C.moldura && C.moldura.area_livre ? C.moldura.area_livre.slice()
+    : [C.seguro[0], C.seguro[1], C.seguro[2], PARAM.legenda ? Math.round(C.seguro[1] + (C.seguro[3] - C.seguro[1]) * 0.7) : C.seguro[3]];
+  const AW = A[2] - A[0], AH = A[3] - A[1];
+  const fundo = PARAM.fundo === "auto" ? (C.moldura ? null : "papel") : PARAM.fundo;
+  function pintaFundo(el) {
+    if (fundo === "papel" && C.fundo_css) el.style.cssText += ";" + C.fundo_css;   // estilo escuro: o fundo do próprio estilo (grade e brilho)
+    else if (fundo === "papel") { const g = Math.round(60 * U); Object.assign(el.style, { backgroundColor: C.cores.papel, backgroundSize: `${g}px ${g}px`, backgroundImage: `linear-gradient(${C.cores.linha} 2px,transparent 2px),linear-gradient(90deg,${C.cores.linha} 2px,transparent 2px)` }); }
+    else if (fundo) el.style.backgroundColor = fundo;
+  }
+  const novo = (tag, id, cls, pai, estilo, texto) => { const e = document.createElement(tag); if (id) e.id = id; if (cls) e.className = cls; if (estilo) Object.assign(e.style, estilo); if (texto != null) e.textContent = texto; pai.appendChild(e); return e; };
+  const px = (v) => `${v}px`;
+  // letra sobre uma cor: branca, como sempre; só num estilo escuro (tinta clara) a cor clara leva letra escura (o papel)
+  const claro = (h) => { const [r, g, b] = rgb(h); return 0.299 * r + 0.587 * g + 0.114 * b > 150; };
+  const sobre = (fundo) => (claro(C.cores.tinta) && claro(fundo) ? C.cores.papel : "#ffffff");
+
+  // ------------------------------------------------------------------ o arquivo: medidas (u cresce ou encolhe tudo junto, pela área)
+  const u = U * Math.min(1.4, AW / (860 * U), AH / (520 * U));
+  const P = 40 * u, hc = 84 * u, hf = 200 * u, hs = 72 * u, vao = 36 * u;
+  const W = Math.min(AW, 860 * u), H = P + hc + vao + hf + vao + hs + P, X = A[0] + (AW - W) / 2, Y = A[1] + (AH - H) / 2;
+  const $ = (id) => document.getElementById(id);
+  pintaFundo($("k2da-fundo"));
+  Object.assign($("k2da-cartao").style, { left: px(X), top: px(Y), width: px(W), height: px(H), borderRadius: px(34 * u), background: C.cores.papel,
+    border: `${Math.max(3, 4 * u)}px solid ${C.cores.base}`, boxShadow: `0 ${14 * u}px 0 -2px ${C.cores.base}` });   // sombra dura (a desfocada varia de um render para outro)
+  Object.assign($("k2da-icone").style, { left: px(P), top: px(P), width: px(hc), height: px(hc), borderRadius: px(20 * u), background: C.cores.destaque });
+  $("k2da-play").style.background = C.cores.papel;
+  const temRelogio = !!(PARAM.duracao && PARAM.duracao.antes);
+  const larRel = temRelogio ? Math.max(larg(PARAM.duracao.antes, 44 * u), larg(PARAM.duracao.depois || "", 44 * u)) : 0;
+  const larNome = W - 2 * P - hc - 24 * u - (temRelogio ? larRel + 24 * u : 0);
+  const $nome = $("k2da-nome"), $rel = $("k2da-relogio");
+  $nome.textContent = PARAM.nome;
+  Object.assign($nome.style, { left: px(P + hc + 24 * u), top: px(P), width: px(larNome), height: px(hc), lineHeight: px(hc), color: C.cores.tinta, fontSize: px(cabe(PARAM.nome, larNome, hc, 44 * u, 20 * u, 1)) });
+  if (!temRelogio) $rel.style.display = "none";
+  else {
+    $rel.textContent = "\u200B" + PARAM.duracao.antes;
+    Object.assign($rel.style, { right: px(P), top: px(P), width: px(larRel), height: px(hc), lineHeight: px(hc), color: C.cores.tinta, fontSize: px(44 * u) });
+  }
+  // a faixa: trechos de fala com a onda desenhada e os respiros entre eles, na mesma escala
+  const FW = W - 2 * P, fy = P + hc + vao, T = PARAM.falas.reduce((s, v) => s + v, 0) + PARAM.respiros.reduce((s, v) => s + v, 0), esc = FW / T;
+  Object.assign($("k2da-trilho").style, { left: px(P), top: px(fy), width: px(FW), height: px(hf), borderRadius: px(18 * u), background: mistura(C.cores.linha, C.cores.papel, 0.3) });
+  let semente = 7;                                   // onda sempre igual (sorteio com semente fixa: o mesmo desenho em todo render)
+  const sorteio = () => { semente = (semente * 16807) % 2147483647; return (semente - 1) / 2147483646; };
+  const falas = [], respiros = [], antes = [];
+  let x = 0, somados = 0;
+  PARAM.falas.forEach((v, i) => {
+    antes.push(somados);
+    const w = v * esc, f = novo("div", `k2da-fala-${i}`, "k2da-fala", $("k2da-trilho"), { left: px(x), top: px(hf * 0.1), width: px(w), height: px(hf * 0.8), borderRadius: px(14 * u), background: mistura(C.cores.base, C.cores.papel, 0.45) });
+    const passo = 15 * u, n = Math.max(1, Math.floor((w - 10 * u) / passo));
+    for (let j = 0; j < n; j++) {
+      const h = hf * 0.8 * (0.22 + 0.68 * sorteio());
+      novo("div", null, "k2da-barra", f, { left: px(5 * u + j * passo + (w - 10 * u - n * passo) / 2), top: px((hf * 0.8 - h) / 2), width: px(8 * u), height: px(h), borderRadius: px(4 * u), background: C.cores.destaque });
+    }
+    falas.push(f);
+    x += w;
+    if (i < PARAM.respiros.length) {
+      const r = PARAM.respiros[i] * esc, g = novo("div", `k2da-respiro-${i}`, "k2da-respiro", $("k2da-trilho"), { left: px(x), top: px(hf * 0.1), width: px(r), height: px(hf * 0.8) });
+      novo("div", null, "k2da-silencio", g, { top: px(hf * 0.4 - 3 * u), height: px(6 * u), background: C.cores.base });
+      novo("div", `k2da-marca-${i}`, "k2da-marca", g, { borderRadius: px(10 * u), background: `repeating-linear-gradient(135deg, ${C.cores.vermelho} 0 ${10 * u}px, ${mistura(C.cores.vermelho, C.cores.papel, 0.45)} ${10 * u}px ${20 * u}px)` });
+      respiros.push(g);
+      x += r; somados += PARAM.respiros[i];
+    }
+  });
+  Object.assign($("k2da-fim").style, { left: px(x - 6 * u), top: 0, width: px(6 * u), height: px(hf), background: C.cores.tinta });
+  // o selo: largura do texto mais comprido, as duas cores empilhadas e os dois textos no mesmo lugar (um sai antes do outro entrar)
+  const S = PARAM.selo, $selo = $("k2da-selo");
+  const selo = {};
+  if (!S) $selo.style.display = "none";
+  else {
+    const fs = 34 * u, ws = Math.max(larg(S.antes, fs), larg(S.depois, fs)) + 64 * u;
+    Object.assign($selo.style, { left: px(P), top: px(fy + hf + vao), width: px(ws), height: px(hs), borderRadius: px(hs / 2) });
+    ["antes", "depois"].forEach((k) => {
+      const c = mistura(cor(k === "antes" ? S.corAntes : S.corDepois), C.cores.tinta, 0.18);
+      selo["cor_" + k] = novo("div", `k2da-selo-cor-${k}`, "k2da-selo-cor", $selo, { background: c });
+      selo["txt_" + k] = novo("span", `k2da-selo-txt-${k}`, "k2da-selo-txt", $selo, { fontSize: px(fs), color: sobre(c) }, S[k]);
+    });
+  }
+
+  // ------------------------------------------------------------------ a linha do tempo
+  const tl = gsap.timeline({ paused: true });
+  tl.fromTo("#k2da-fundo", { opacity: 0 }, { opacity: 1, duration: Math.max(0.01, PARAM.entrada), ease: "power1.out" }, 0);
+  const tE = agenda(momento(PARAM.entra, 0), 0.45);
+  // nada anima escala no kit: o Chrome guarda o desenho da escala antiga por um tempo e o render deixa de sair igual
+  tl.fromTo("#k2da-cartao", { opacity: 0, y: 60 * u }, { opacity: 1, y: 0, duration: 0.45, ease: "back.out(1.5)" }, tE);
+  if (S) tl.fromTo([selo.cor_antes, selo.txt_antes], { opacity: 0 }, { opacity: 1, duration: 0.01 }, tE);
+  const seg = (s) => s.split(":").reduce((acc, v) => acc * 60 + Number(v), 0);
+  const formata = (n, modelo) => { const partes = modelo.split(":").length, dig = modelo.split(":")[0].length; const out = []; let r = Math.round(n);
+    for (let k = 0; k < partes; k++) { out.unshift(String(r % 60).padStart(k === partes - 1 ? dig : 2, "0")); r = Math.floor(r / 60); } return out.join(":"); };
+  PARAM.acoes.forEach((a, n) => {
+    const quer = momento(a.em, 1 + n * 1.2) - 0.1;
+    if (a.tipo === "marca") {
+      const d = 0.3 + 0.07 * Math.max(0, respiros.length - 1), t = agenda(quer, d);
+      respiros.forEach((g, j) => tl.fromTo(g.lastChild, { opacity: 0, clipPath: "inset(50% 0% 50% 0%)" }, { opacity: 1, clipPath: "inset(0% 0% 0% 0%)", duration: 0.3, ease: "power2.out" }, t + 0.07 * j));
+    } else if (a.tipo === "fecha") {
+      const d = 0.7, t = agenda(quer, d), mov = { duration: d, ease: "power2.inOut" };
+      falas.forEach((f, i) => { if (antes[i] > 0) tl.fromTo(f, { x: 0 }, { x: -antes[i] * esc, ...mov }, t); });
+      let soma = 0;
+      // o respiro some fechando da direita para a esquerda enquanto a fala de depois anda por cima dele
+      respiros.forEach((g, j) => { tl.fromTo(g, { x: 0, clipPath: "inset(0% 0% 0% 0%)" }, { x: -soma * esc, clipPath: "inset(0% 100% 0% 0%)", ...mov }, t); soma += PARAM.respiros[j]; });
+      tl.fromTo("#k2da-fim", { x: 0 }, { x: -soma * esc, ...mov }, t);
+      if (temRelogio && PARAM.duracao.depois) {
+        const a0 = seg(PARAM.duracao.antes), a1 = seg(PARAM.duracao.depois), passos = Math.max(1, Math.round(d * 15));
+        for (let k = 1; k <= passos; k++) {
+          const p = k / passos, e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+          tl.set($rel, { textContent: "\u200B" + (k === passos ? PARAM.duracao.depois : formata(a0 + (a1 - a0) * e, PARAM.duracao.antes)) }, t + p * d);
+        }
+      }
+    } else if (a.tipo === "selo" && S) {
+      const t = agenda(quer, 0.55);
+      tl.to(selo.txt_antes, { opacity: 0, duration: 0.15, ease: "power1.in", immediateRender: false }, t);
+      // a cor nova passa como uma cortina da esquerda para a direita (misturar as duas cores por transparência dá um tom sujo no meio)
+      tl.fromTo(selo.cor_depois, { opacity: 1, clipPath: "inset(0% 100% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", duration: 0.3, ease: "power2.inOut" }, t + 0.1);
+      tl.fromTo(selo.txt_depois, { opacity: 0, y: 14 * u }, { opacity: 1, y: 0, duration: 0.2, ease: "power2.out" }, t + 0.35);
+      tl.fromTo($selo, { y: 0 }, { y: -8 * u, duration: 0.12, ease: "power1.out", yoyo: true, repeat: 1 }, t + 0.35);
+    }
+  });
+  if (DUR - PARAM.saida - fimUltima < 0.6) console.warn(`[${ID}] a última ação termina a ${(DUR - PARAM.saida - fimUltima).toFixed(2)} s do fim da cena: deixe o resultado parado pelo menos 0,6 s (estenda o "ate" da cena)`);
+  if (PARAM.saida > 0) tl.fromTo(["#k2da-fundo", "#k2da-cartao"], { opacity: 1 }, { opacity: 0, duration: PARAM.saida, ease: "power1.in", immediateRender: false }, Math.max(0, DUR - PARAM.saida));
+  window.__timelines["k2d_arquivo"] = tl;
+})();
+</script>
+</template>
+</body></html>

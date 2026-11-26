@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="UTF-8"/><title>k3d · vista explodida (peças que se separam e voltam)</title></head>
+<body>
+<!--
+  Kit 3D (a): peças empilhadas que abrem parado, se separam na palavra combinada (com um giro curto da câmera
+  para aparecerem as laterais e a espessura), ganham rótulos presos a cada uma e voltam ao encaixe na outra
+  palavra, sem trocar de lugar entre si. Termina parada no ângulo que mais explica.
+  Serve para "o que tem dentro", camadas de um produto, as partes de um método que se juntam.
+  Sem medidas conferidas a cena é esquemática: não escreva tamanho nem escala nos rótulos. Guia: references/3d.md.
+  Para usar: copie para compositions/cenas/<nome>.html, troque "k3d_explodida" (template, raiz e ID) e o prefixo
+  "k3de-", mude os PARÂMETROS e ligue no projeto.json em "cenas_proprias".
+-->
+<template id="k3d_explodida-template">
+<style>
+@font-face{font-family:Montserrat;src:url("assets/fontes/Montserrat.ttf") format("truetype");font-weight:100 900;font-display:block}
+#root{position:absolute;inset:0;overflow:hidden;font-family:Montserrat}
+#k3de-palco{position:absolute;inset:0;opacity:0}
+#k3de-tela{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
+#k3de-rotulos{position:absolute;inset:0}
+</style>
+<div id="root" data-composition-id="k3d_explodida" data-width="1080" data-height="1920" data-duration="5">
+  <div id="k3de-palco"><canvas id="k3de-tela" width="1080" height="1920"></canvas><div id="k3de-rotulos"></div></div>
+</div>
+<script>
+(function () {
+  const ID = "k3d_explodida";
+  // ------------------------------------------------------------------ PARÂMETROS (troque aqui)
+  const PARAM = {
+    // as peças, de baixo para cima. nome = rótulo; forma: "placa" (padrão), "caixa", "cilindro" ou "modelo"
+    // (com arquivo: "assets/peca.glb", liberado para uso); cor null = tons do estilo; altura = espessura da peça
+    pecas: [
+      { nome: "Vídeo bruto", altura: 0.26 },
+      { nome: "Áudio da fala", altura: 0.2 },
+      { nome: "Cada palavra", altura: 0.2 },
+      { nome: "Os cortes", altura: 0.2 },
+    ],
+    largura: 2.6,                  // tamanho das peças (esquemático, sem escala real)
+    profundidade: 1.8,
+    encolhe: 0.08,                 // cada peça de cima fica um pouco menor (0 = todas iguais)
+    afastamento: 0.8,              // quanto sobra entre uma peça e outra quando estão separadas
+    separa: { palavra: "ouviu", padrao: 0.9 },            // quando começam a se separar
+    duracaoSepara: 1.0,
+    junta: { palavra: "palavra", depois: 2.6, padrao: 3.5 }, // quando voltam ao encaixe (null = ficam separadas)
+    duracaoJunta: 0.7,
+    cameraInicio: { azim: 26, elev: 20 },   // graus: a vista parada do começo
+    cameraFim: { azim: 44, elev: 28 },      // graus: onde a câmera para (o giro curto acontece junto da separação)
+    rotulos: "dir",                // lado dos rótulos: "dir", "esq" ou null (sem rótulos)
+    fundo: "papel",                // "papel", "#rrggbb" ou null (transparente)
+    area: null,                    // [x0, y0, x1, y1] em px onde fica o 3D; null = zona segura
+    recorte: true,                 // com area: o 3D só aparece dentro dela (janela de cantos redondos)
+    sombras: true,                 // sombra das luzes (false deixa o render mais leve; a sombra de contato fica)
+    entrada: 0.2,
+    saida: 0.2,
+  };
+  // ------------------------------------------------------------------ dados do build.py (padrões para abrir sozinha)
+  const C = Object.assign({ palavras: [], duracao: 5, largura: 1080, altura: 1920, seguro: [140, 230, 940, 1530], rosto: null,
+    cores: { papel: "#fffdfd", linha: "#e6ddf8", base: "#c7b7ef", destaque: "#665080", tinta: "#352c40", verde: "#2e9e5b", vermelho: "#e5484d" } },
+    (window.__cenas || {})[ID] || {});
+  const DUR = C.duracao;
+
+  async function construir(K, P) {
+    const THREE = K.THREE;
+    const n = PARAM.pecas.length;
+    const tom = (i) => {
+      const a = new THREE.Color(C.cores.destaque), b = new THREE.Color(C.cores.base);
+      return "#" + a.lerp(b, n > 1 ? i / (n - 1) : 0).getHexString();
+    };
+    const escuro = (hex) => "#" + new THREE.Color(hex).multiplyScalar(0.72).getHexString();
+    P.luzes({ chave: [4, 9, 5], alvo: [0, 1, 0], area: 5 });
+    P.chao({ tamanho: 22 });
+    const pecas = [];
+    let yJunto = 0, ySeparado = 0;
+    for (let i = 0; i < n; i++) {
+      const p = PARAM.pecas[i];
+      const k = 1 - PARAM.encolhe * i;
+      const w = PARAM.largura * k, d = PARAM.profundidade * k, h = p.altura || 0.2;
+      const cor = p.cor || tom(i), lados = p.lados || escuro(cor);
+      let obj;
+      if (p.forma === "modelo") obj = (await P.carregarModelo(p.arquivo, { largura: w })).objeto;
+      else if (p.forma === "cilindro") obj = P.cilindro({ raio: Math.min(w, d) / 2, altura: h, cor });
+      else if (p.forma === "caixa") obj = P.caixa({ largura: w, altura: h, profundidade: d, cor, lados });
+      else obj = P.placa({ largura: w, altura: h, profundidade: d, raio: 0.16 * k, chanfro: Math.min(0.035, h / 4), cor, lados });
+      const hh = p.forma === "modelo" ? new THREE.Box3().setFromObject(obj).getSize(new THREE.Vector3()).y : h;
+      P.cena.add(obj);
+      P.solido(obj, p.nome);
+      pecas.push({ obj, w, d, h: hh, yJunto, ySeparado });
+      yJunto += hh;
+      ySeparado += hh + PARAM.afastamento;
+    }
+    const sombra = P.sombraDeContato({ largura: PARAM.largura, profundidade: PARAM.profundidade, forca: 0.55 });
+    sombra.colocar(0, 0, 0);
+    const tSep = K.momento(C, PARAM.separa, 0.9);
+    const tJun = PARAM.junta ? Math.max(tSep + PARAM.duracaoSepara + 0.3, K.momento(C, PARAM.junta, 3.5)) : Infinity;
+    // enquadramento medido: o conjunto encaixado visto da pose do começo e o conjunto aberto visto da pose final
+    const caixaEm = (abre) => {
+      const b = new THREE.Box3();
+      pecas.forEach((q) => { q.obj.position.y = K.mistura(q.yJunto, q.ySeparado, abre); q.obj.updateMatrixWorld(true); b.union(new THREE.Box3().setFromObject(q.obj)); });
+      return b;
+    };
+    const cJ = caixaEm(0), cS = caixaEm(1);
+    const alvoJ = cJ.getCenter(new THREE.Vector3()).toArray(), alvoS = cS.getCenter(new THREE.Vector3()).toArray();
+    const distJunto = P.distanciaQueCabe(cJ, { alvo: alvoJ, ...PARAM.cameraInicio }, 1.15);
+    const distSeparado = P.distanciaQueCabe(cS, { alvo: alvoS, ...PARAM.cameraFim }, 1.03);
+    const rot = PARAM.rotulos ? P.rotulos(PARAM.pecas.map((p) => ({ texto: p.nome, lado: PARAM.rotulos }))) : null;
+    const lado = PARAM.rotulos === "esq" ? -1 : 1;
+    return (t) => {
+      // quanto as peças estão abertas: 0 = encaixadas, 1 = separadas (sobe na separação, desce na junção)
+      const abre = K.trecho(t, tSep, PARAM.duracaoSepara) * (1 - K.trecho(t, tJun, PARAM.duracaoJunta));
+      pecas.forEach((q) => { q.obj.position.y = K.mistura(q.yJunto, q.ySeparado, abre); });
+      // câmera: um giro curto junto da separação e fica lá; a distância e a altura do alvo acompanham o tamanho
+      const g = K.trecho(t, tSep, PARAM.duracaoSepara + 0.2);
+      const pose = K.misturaPose(PARAM.cameraInicio, PARAM.cameraFim, g);
+      const alvo = [0, 1, 2].map((j) => K.mistura(alvoJ[j], alvoS[j], abre));
+      P.orbita({ alvo, dist: K.mistura(distJunto, distSeparado, abre), azim: pose.azim, elev: pose.elev });
+      if (rot) {
+        // rótulo aparece depois que a peça se afastou e some antes de ela voltar
+        const tIn = tSep + PARAM.duracaoSepara * 0.7;
+        rot.atualizar(pecas.map((q, i) => ({
+          ponto: [lado * q.w / 2, q.obj.position.y + q.h / 2, 0],
+          opacidade: K.trecho(t, tIn + i * 0.12, 0.25) * (1 - K.trecho(t, tJun - 0.25, 0.2)),
+        })), { coluna: true });
+      }
+    };
+  }
+
+  // ------------------------------------------------------------------ ligação com o HyperFrames (não precisa mexer)
+  const palco = document.getElementById("k3de-palco");
+  const tl = gsap.timeline({ paused: true });
+  const relogio = { t: 0 };
+  let desenhar = null;
+  tl.fromTo(relogio, { t: 0 }, { t: DUR, duration: DUR, ease: "none", onUpdate: () => desenhar && desenhar(relogio.t) }, 0);
+  if (PARAM.entrada > 0) tl.fromTo(palco, { opacity: 0 }, { opacity: 1, duration: PARAM.entrada, ease: "power1.out" }, 0);
+  else tl.set(palco, { opacity: 1 }, 0);
+  if (PARAM.saida > 0) tl.fromTo(palco, { opacity: 1 }, { opacity: 0, duration: PARAM.saida, ease: "power1.in", immediateRender: false }, Math.max(0, DUR - PARAM.saida));
+  window.__timelines["k3d_explodida"] = tl;
+  window.addEventListener("hf-seek", () => { if (desenhar) desenhar(relogio.t); });
+  const src = typeof __hfCompositionSrc === "string" ? __hfCompositionSrc : "";
+  const RAIZ = src.includes("/compositions/") ? src.slice(0, src.lastIndexOf("/compositions/") + 1) : document.baseURI;
+  const fundo = PARAM.fundo === "papel" ? C.cores.papel : PARAM.fundo;
+  // o 3D fica de um lado e os rótulos ganham uma coluna do outro, dentro da mesma área
+  const lim3 = PARAM.area || C.seguro, reserva = PARAM.rotulos ? 260 * Math.min(C.largura, C.altura) / 1080 : 0;
+  const area3d = PARAM.rotulos === "esq" ? [lim3[0] + reserva, lim3[1], lim3[2], lim3[3]] : [lim3[0], lim3[1], lim3[2] - reserva, lim3[3]];
+  (window.__hf = window.__hf || {}).buildReady = window.__hf.buildReady || {};
+  window.__hf.buildReady[ID] = import(new URL("compositions/cenas/3d/motor-three.js", RAIZ).href)
+    .then((K) => K.iniciar({ id: ID, C, raiz: RAIZ, canvas: document.getElementById("k3de-tela"), camada: document.getElementById("k3de-rotulos"),
+      fundo, area: area3d, limites: lim3, recorte: PARAM.area && PARAM.recorte ? PARAM.area : null, fov: 30, sombras: PARAM.sombras, construir: (P) => construir(K, P) }))
+    .then((d) => { desenhar = d; desenhar(relogio.t); })
+    .catch((e) => console.error(`[cena 3D ${ID}] não carreguei o motor 3D: ${e && e.message ? e.message : e}`));
+})();
+</script>
+</template>
+</body></html>

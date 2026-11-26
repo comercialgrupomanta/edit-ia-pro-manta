@@ -1,0 +1,16 @@
+{
+  "titulo": "Meu vídeo",
+  "skill": "",
+  "edit": "../edit",
+  "formato": "9:16",
+  "estilo": "papelaria",
+  "correcoes": {},
+  "blocos": [
+    {"cena": "tela_cheia", "de": 0, "zoom": 1.08}
+  ],
+  "legenda": {"ligada": true, "estilo": "padrao", "max_palavras": 3, "na_moldura": false},
+  "animacoes": [],
+  "sons": [],
+  "segura_fim": 0,
+  "cartao_final": {"ligado": false, "segundos": 1.8, "titulo": "", "sub": "", "botao": "Toque em Saiba Mais", "logo": ""}
+}

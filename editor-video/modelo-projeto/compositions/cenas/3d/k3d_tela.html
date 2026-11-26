@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="UTF-8"/><title>k3d · tela (vídeo ou imagem da pessoa num aparelho 3D)</title></head>
+<body>
+<!--
+  Kit 3D (d): um aparelho de verdade em 3D (notebook ou celular, com espessura, teclado e borda chanfrada) com o
+  vídeo ou a imagem da pessoa na tela. Abre parado de frente (parece o vídeo normal), gira um pouco na palavra
+  combinada para mostrar o corpo do aparelho e termina parado.
+  HONESTIDADE: a tela é um plano chapado com o vídeo colado. O aparelho tem volume; a pessoa na tela não ganha
+  volume nenhum quando gira (de lado, a imagem só fica mais estreita). Diga isso na entrega. Guia: references/3d.md.
+  Vídeo: o <video id="k3dt-midia"> abaixo. Ponha em data-media-start o segundo do corte em que a cena começa (o
+  "de" dela no projeto.json) para a boca bater com a voz, e em data-duration a duração da cena. Para uma imagem,
+  troque o <video> por <img id="k3dt-midia" src="assets/foto.jpg" alt=""/> (mesmo id).
+  Para usar: copie para compositions/cenas/<nome>.html, troque "k3d_tela" (template, raiz e ID) e o prefixo
+  "k3dt-", mude os PARÂMETROS e ligue no projeto.json em "cenas_proprias".
+-->
+<template id="k3d_tela-template">
+<style>
+@font-face{font-family:Montserrat;src:url("assets/fontes/Montserrat.ttf") format("truetype");font-weight:100 900;font-display:block}
+#root{position:absolute;inset:0;overflow:hidden;font-family:Montserrat}
+#k3dt-palco{position:absolute;inset:0;opacity:0}
+#k3dt-tela{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
+#k3dt-rotulos{position:absolute;inset:0}
+#k3dt-midia{position:absolute;left:0;top:0;width:320px;height:568px;object-fit:cover;opacity:0}
+</style>
+<div id="root" data-composition-id="k3d_tela" data-width="1080" data-height="1920" data-duration="5">
+  <video id="k3dt-midia" src="assets/cut.mp4" muted playsinline data-start="0" data-duration="5" data-media-start="0" data-track-index="0"></video>
+  <div id="k3dt-palco"><canvas id="k3dt-tela" width="1080" height="1920"></canvas><div id="k3dt-rotulos"></div></div>
+</div>
+<script>
+(function () {
+  const ID = "k3d_tela";
+  // ------------------------------------------------------------------ PARÂMETROS (troque aqui)
+  const PARAM = {
+    aparelho: "notebook",          // "notebook" ou "celular"
+    encaixe: "conter",             // "conter" (a imagem inteira, com fundo borrado) ou "cobrir" (preenche e corta)
+    foco: 0.35,                    // "cobrir": que altura da imagem fica na tela (0 = topo, 0.5 = meio)
+    corCorpo: null,                // cor do aparelho (null = base do estilo)
+    gira: { palavra: "computador", padrao: 2.4 }, // quando o giro começa
+    duracaoGiro: 1.2,
+    cameraInicio: { azim: 0, elev: null },  // de frente para a tela (elev null = na altura da tela)
+    cameraFim: { azim: 38, elev: 26 },      // onde para: mostra a espessura e o corpo do aparelho
+    rotulo: null,                  // {texto: "roda aqui", palavra: "roda"}: rótulo preso ao aparelho
+    fundo: "papel",                // "papel", "#rrggbb" ou null (transparente)
+    area: null,                    // [x0, y0, x1, y1] em px onde fica o 3D; null = zona segura
+    recorte: true,                 // com area: o 3D só aparece dentro dela (janela de cantos redondos)
+    sombras: true,                 // sombra das luzes (false deixa o render mais leve; a sombra de contato fica)
+    entrada: 0.2,
+    saida: 0.2,
+  };
+  // ------------------------------------------------------------------ dados do build.py (padrões para abrir sozinha)
+  const C = Object.assign({ palavras: [], duracao: 5, largura: 1080, altura: 1920, seguro: [140, 230, 940, 1530], rosto: null,
+    cores: { papel: "#fffdfd", linha: "#e6ddf8", base: "#c7b7ef", destaque: "#665080", tinta: "#352c40", verde: "#2e9e5b", vermelho: "#e5484d" } },
+    (window.__cenas || {})[ID] || {});
+  const DUR = C.duracao;
+
+  async function construir(K, P) {
+    const THREE = K.THREE;
+    const corpo = PARAM.corCorpo || C.cores.base;
+    const lados = "#" + new THREE.Color(corpo).multiplyScalar(0.78).getHexString();
+    P.luzes({ chave: [4, 8, 7], alvo: [0, 0.8, 0], area: 5 });
+    P.chao({ tamanho: 22 });
+    const el = document.getElementById("k3dt-midia");
+    if (el.tagName === "IMG" && !(el.complete && el.naturalWidth)) await new Promise((ok) => { el.onload = ok; el.onerror = ok; });
+    const notebook = PARAM.aparelho !== "celular";
+    const tamTela = notebook ? [2.72, 1.7] : [0.92, 1.96];
+    const px = notebook ? [1280, 800] : [540, 1150];
+    const midia = P.texturaDeMidia(el, { largura: px[0], altura: px[1], foco: PARAM.foco, encaixe: PARAM.encaixe });
+    const telaMat = new THREE.MeshBasicMaterial({ map: midia.textura, toneMapped: false });
+    const aparelho = new THREE.Group();
+    let centroTela, normalTela, telaMalha;
+    if (notebook) {
+      // base com teclado e trackpad
+      const base = P.placa({ largura: 3.0, altura: 0.11, profundidade: 2.0, raio: 0.14, chanfro: 0.03, cor: corpo, lados });
+      aparelho.add(base);
+      const teclado = P.placa({ largura: 2.6, altura: 0.012, profundidade: 0.95, raio: 0.05, chanfro: 0.004, cor: C.cores.tinta });
+      teclado.position.set(0, 0.105, -0.38);
+      aparelho.add(teclado);
+      const teclas = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 0.02, 0.16), P.material("#f4f1fb", { rugosidade: 0.7, verniz: 0 }), 13 * 5);
+      const m = new THREE.Matrix4();
+      let n = 0;
+      for (let r = 0; r < 5; r++) for (let c = 0; c < 13; c++) { m.makeTranslation(-1.14 + c * 0.19, 0.122, -0.76 + r * 0.19); teclas.setMatrixAt(n++, m); }
+      teclas.castShadow = true;
+      aparelho.add(teclas);
+      const pad = P.placa({ largura: 0.95, altura: 0.006, profundidade: 0.55, raio: 0.06, chanfro: 0.002, cor: lados });
+      pad.position.set(0, 0.108, 0.55);
+      aparelho.add(pad);
+      // tampa articulada no fundo da base, aberta a 108 graus, com a tela na face de dentro
+      const dobra = new THREE.Group();
+      dobra.position.set(0, 0.11, -1.0);
+      dobra.rotation.x = -THREE.MathUtils.degToRad(108);
+      const tampa = P.placa({ largura: 3.0, altura: 0.07, profundidade: 2.0, raio: 0.14, chanfro: 0.025, cor: corpo, lados });
+      tampa.position.set(0, 0, 1.0);
+      dobra.add(tampa);
+      const moldura = P.placa({ largura: 2.9, altura: 0.004, profundidade: 1.9, raio: 0.1, chanfro: 0.001, cor: C.cores.tinta });
+      moldura.position.set(0, -0.003, 1.0);
+      dobra.add(moldura);
+      const tela = new THREE.Mesh(new THREE.PlaneGeometry(tamTela[0], tamTela[1]), telaMat);
+      tela.rotation.x = Math.PI / 2;          // de frente para fora da tampa
+      tela.position.set(0, -0.006, 1.02);
+      dobra.add(tela);
+      aparelho.add(dobra);
+      telaMalha = tela;
+      aparelho.updateMatrixWorld(true);
+      centroTela = tela.getWorldPosition(new THREE.Vector3());
+      normalTela = new THREE.Vector3(0, 0, 1).applyQuaternion(tela.getWorldQuaternion(new THREE.Quaternion()));
+    } else {
+      // celular em pé: corpo com espessura e a tela na frente
+      const corpoCel = P.placa({ largura: 1.02, altura: 0.1, profundidade: 2.1, raio: 0.16, chanfro: 0.03, cor: corpo, lados });
+      const frente = P.placa({ largura: 0.98, altura: 0.004, profundidade: 2.06, raio: 0.14, chanfro: 0.001, cor: C.cores.tinta });
+      frente.position.y = 0.1;
+      const tela = new THREE.Mesh(new THREE.PlaneGeometry(tamTela[0], tamTela[1]), telaMat);
+      tela.rotation.x = -Math.PI / 2;
+      tela.position.y = 0.106;
+      const deitado = new THREE.Group();
+      deitado.add(corpoCel, frente, tela);
+      deitado.rotation.x = Math.PI / 2;       // fica em pé, tela para a câmera
+      deitado.position.set(0, 1.05, 0);
+      aparelho.add(deitado);
+      telaMalha = tela;
+      aparelho.updateMatrixWorld(true);
+      centroTela = tela.getWorldPosition(new THREE.Vector3());
+      normalTela = new THREE.Vector3(0, 0, 1).applyQuaternion(tela.getWorldQuaternion(new THREE.Quaternion()));
+    }
+    P.cena.add(aparelho);
+    P.solido(aparelho, PARAM.aparelho);
+    const tam = new THREE.Box3().setFromObject(aparelho).getSize(new THREE.Vector3());
+    P.sombraDeContato({ largura: tam.x, profundidade: notebook ? 2.1 : 0.3, forca: 0.5 }).colocar(0, notebook ? 0 : 0.05, 0);
+    // câmera: começa perpendicular à tela (parece o vídeo chapado) e termina num 3/4 que mostra o corpo
+    const elevTela = THREE.MathUtils.radToDeg(Math.asin(K.lim(normalTela.y, -1, 1)));
+    const ini = { alvo: centroTela.toArray(), azim: PARAM.cameraInicio.azim, elev: PARAM.cameraInicio.elev == null ? elevTela : PARAM.cameraInicio.elev };
+    ini.dist = P.distanciaQueCabe(new THREE.Box3().setFromObject(telaMalha), ini, 1.1);
+    const caixaTudo = new THREE.Box3().setFromObject(aparelho);
+    const fim = { alvo: caixaTudo.getCenter(new THREE.Vector3()).toArray(), azim: PARAM.cameraFim.azim, elev: PARAM.cameraFim.elev };
+    fim.dist = P.distanciaQueCabe(caixaTudo, fim, 1.08);
+    const tGira = K.momento(C, PARAM.gira, 2.4);
+    const rot = PARAM.rotulo ? P.rotulos([{ texto: PARAM.rotulo.texto, lado: "cima" }]) : null;
+    const tRot = PARAM.rotulo ? K.momento(C, PARAM.rotulo, tGira) : 0;
+    return (t) => {
+      P.orbita(K.misturaPose(ini, fim, K.trecho(t, tGira, PARAM.duracaoGiro)));
+      if (rot) rot.atualizar([{ ponto: [0, tam.y + 0.05, notebook ? -1.0 : 0], opacidade: K.trecho(t, tRot, 0.25) }]);
+    };
+  }
+
+  // ------------------------------------------------------------------ ligação com o HyperFrames (não precisa mexer)
+  const palco = document.getElementById("k3dt-palco");
+  const tl = gsap.timeline({ paused: true });
+  const relogio = { t: 0 };
+  let desenhar = null;
+  tl.fromTo(relogio, { t: 0 }, { t: DUR, duration: DUR, ease: "none", onUpdate: () => desenhar && desenhar(relogio.t) }, 0);
+  if (PARAM.entrada > 0) tl.fromTo(palco, { opacity: 0 }, { opacity: 1, duration: PARAM.entrada, ease: "power1.out" }, 0);
+  else tl.set(palco, { opacity: 1 }, 0);
+  if (PARAM.saida > 0) tl.fromTo(palco, { opacity: 1 }, { opacity: 0, duration: PARAM.saida, ease: "power1.in", immediateRender: false }, Math.max(0, DUR - PARAM.saida));
+  window.__timelines["k3d_tela"] = tl;
+  window.addEventListener("hf-seek", () => { if (desenhar) desenhar(relogio.t); });
+  const src = typeof __hfCompositionSrc === "string" ? __hfCompositionSrc : "";
+  const RAIZ = src.includes("/compositions/") ? src.slice(0, src.lastIndexOf("/compositions/") + 1) : document.baseURI;
+  const fundo = PARAM.fundo === "papel" ? C.cores.papel : PARAM.fundo;
+  (window.__hf = window.__hf || {}).buildReady = window.__hf.buildReady || {};
+  window.__hf.buildReady[ID] = import(new URL("compositions/cenas/3d/motor-three.js", RAIZ).href)
+    .then((K) => K.iniciar({ id: ID, C, raiz: RAIZ, canvas: document.getElementById("k3dt-tela"), camada: document.getElementById("k3dt-rotulos"),
+      fundo, area: PARAM.area, recorte: PARAM.area && PARAM.recorte ? PARAM.area : null, fov: 30, sombras: PARAM.sombras, construir: (P) => construir(K, P) }))
+    .then((d) => { desenhar = d; desenhar(relogio.t); })
+    .catch((e) => console.error(`[cena 3D ${ID}] não carreguei o motor 3D: ${e && e.message ? e.message : e}`));
+})();
+</script>
+</template>
+</body></html>

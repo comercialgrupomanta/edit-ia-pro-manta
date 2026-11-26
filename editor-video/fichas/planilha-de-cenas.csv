@@ -1,0 +1,4 @@
+cena;de_s;ate_s;fala;conclusao;o_olho_segue;arquivo;o_que_se_move;escrito_na_tela;o_que_se_ouve;o_que_continua;como_conferir;situacao
+b01_gancho;0,00;3,00;"[trecho da fala]";"[o que quem assiste entende]";rosto;cut.mp4;punch-in no rosto em 1,8;"[gancho escrito]";voz + pop no gancho;o rosto no mesmo lugar;tocar no celular com som;planejada
+b02_prova;3,00;7,40;"[trecho da fala]";"[o que a prova mostra]";a tela do app;assets/tela_app.mp4;a tela entra inteira;"Tela do app";voz + whoosh na troca;a tela vira o fundo da moldura;tira a 30 qps na troca;planejada
+b03_explica;7,40;15,20;"[trecho da fala]";"[a relação explicada]";o diagrama;compositions/diagrama.html;elementos entram um a um e ficam;rótulos de 1 a 3 palavras;voz + clique em cada elemento;a mesma cor por função;estúdio quadro a quadro;planejada

@@ -1,0 +1,4 @@
+versao,base,hipotese,elemento_que_muda,como_era,como_fica,fica_igual,arquivos_novos,formato,pasta_saida,situacao,origem_da_aprovacao
+V01,,base aprovada (não é hipótese),nada,,,tudo,nenhum,9:16 1080x1920,saida/,fechada,"[quem aprovou e onde, ex.: a pessoa na mensagem de 28/09]"
+V02,V01,"um texto de abertura que faz uma pergunta pode prender mais quem ainda não conhece o produto",texto escrito da abertura,"[texto atual]","[texto novo]","a fala, o corte, as peças, os sons, a chamada",nenhum (usa a gravação da base),9:16 1080x1920,saida/V02_texto-abertura-pergunta/,pode montar,
+V03,V01,"começar pela frase do problema pode deixar claro mais cedo para quem é o vídeo",primeira frase falada,"[frase atual]","[frase nova]","o corpo, as peças, os sons, a chamada","[tomada nova do gancho, quando existir]",9:16 1080x1920,saida/V03_fala-abertura-problema/,falta gravar,

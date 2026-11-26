@@ -1,0 +1,27 @@
+{
+  "_leia": "Registro de materiais das versões. Caminhos relativos à pasta do projeto. Sem senha, token ou caminho pessoal absoluto. Apague esta linha ao preencher.",
+  "projeto": "[nome do projeto]",
+  "base": {"versao": "V01", "pasta": "sala", "arquivo": "saida/[PRODUTO]_V01_base.mp4", "preservada": true},
+  "fontes": [
+    {"codigo": "F01", "caminho": "edit/cut.mp4", "tipo": "video", "papel": "corte aprovado (corpo)", "origem": "gravação da pessoa", "licenca": "da pessoa", "sha256": null},
+    {"codigo": "F02", "caminho": "ganchos/G03.mov", "tipo": "video", "papel": "fala nova da abertura", "origem": "gravação da pessoa", "licenca": "da pessoa", "sha256": null},
+    {"codigo": "F03", "caminho": "assets/sfx/pop.wav", "tipo": "audio", "papel": "som da entrada do gancho", "origem": "sons Woven da skill", "licenca": "CC0", "sha256": null}
+  ],
+  "versoes": [
+    {
+      "versao": "V03",
+      "hipotese": "[por que esta mudança pode mudar o entendimento ou a resposta]",
+      "rotulo": "uma mudança",
+      "mudancas": ["primeira frase falada"],
+      "dependencias_tecnicas": ["corte do gancho novo", "legenda do gancho recalculada", "tempos do corpo deslocados em +0,4 s"],
+      "uso_no_tempo": [
+        {"fonte": "F02", "origem_de_s": 1.20, "origem_ate_s": 3.85, "na_versao_de_s": 0.00, "velocidade": 1.0},
+        {"fonte": "F01", "origem_de_s": 2.40, "origem_ate_s": 31.10, "na_versao_de_s": 2.65, "velocidade": 1.0}
+      ],
+      "fps": 30,
+      "arquivo": "saida/[PRODUTO]_V03_fala-abertura-problema.mp4",
+      "situacao": "pode montar",
+      "origem_da_aprovacao": null
+    }
+  ]
+}

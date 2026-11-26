@@ -1,0 +1,67 @@
+[
+ {
+  "t": 0.05,
+  "tipo": "whoosh-grande",
+  "nota": "abertura: o painel entra"
+ },
+ {
+  "t": 1.2,
+  "tipo": "pop",
+  "nota": "título pousa (fim do crescimento)"
+ },
+ {
+  "t": 3.4,
+  "tipo": "impacto",
+  "nivel": "destaque",
+  "nota": "número grande pousa com tremida"
+ },
+ {
+  "t": 5.0,
+  "tipo": "whoosh",
+  "nota": "cartão desliza pra dentro (meio do deslize)"
+ },
+ {
+  "t": 7.64,
+  "tipo": "notificacao",
+  "forcar": true,
+  "nota": "notificação de venda aparece"
+ },
+ {
+  "t": 10.2,
+  "tipo": "risco",
+  "nota": "item riscado"
+ },
+ {
+  "t": 12.5,
+  "tipo": "digitar",
+  "dur": 1.2,
+  "nota": "texto digitado por 1,2 s"
+ },
+ {
+  "t": 15.0,
+  "tipo": "glitch",
+  "nota": "tela da IA liga"
+ },
+ {
+  "t": 18.3,
+  "tipo": "dinheiro",
+  "nivel": "discreto",
+  "nota": "preço aparece"
+ },
+ {
+  "t": 22.0,
+  "tipo": "revelacao",
+  "nota": "logo do produto"
+ },
+ {
+  "t": 26.4,
+  "som": "kit:success",
+  "nivel": -15,
+  "nota": "check final"
+ },
+ {
+  "t": 29.1,
+  "tipo": "mensagem",
+  "nota": "botão da chamada"
+ }
+]

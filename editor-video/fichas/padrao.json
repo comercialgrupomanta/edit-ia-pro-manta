@@ -1,0 +1,16 @@
+{
+  "_leia": "Padrão aprovado de um vídeo. Grave na pasta do projeto depois da aprovação e use como ponto de partida no próximo.",
+  "modelo": "anuncio-com-prova",
+  "formato": {"largura": 1080, "altura": 1920, "fps": 30},
+  "fontes": {"titulo": "Montserrat 900", "texto": "Montserrat 700", "rotulo": "JetBrains Mono 600"},
+  "cores": {"fundo": "#0b0616", "destaque": "#ffc400", "texto": "#ffffff"},
+  "legenda": {"estilo": "padrao", "max_palavras": 3, "y": 1180, "some_quando_cena_escreve": true},
+  "gancho": {"peca": "rotulo", "y_topo": 250},
+  "fim": {"segura_fim_s": 1.2},
+  "moldura": {"lado": "direito", "raio": 28, "borda": "#ffffff33"},
+  "ritmo": {"pausa_max_s": 0.18, "troca_visual_s": [2, 4], "punch_in": {"escala": 1.15, "duracao_s": 0.3}},
+  "animacoes_preferidas": ["lista-check", "numero-contando", "rotulo-na-cabeca", "cartao-final"],
+  "som": {"modo": "um-por-animacao", "espaco_min_s": 0.6, "biblioteca": "woven"},
+  "trilha": {"arquivo": null, "db_abaixo_da_voz": 22, "entra_em_s": null},
+  "loudness_lufs": -14
+}
